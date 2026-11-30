@@ -74,6 +74,36 @@ export interface LibraryRecordQuery {
   title?: string;
 }
 
+export interface LibrarySearchItem {
+  id: string;
+  recordType: LibraryRecordType;
+  title: string;
+  cover?: string;
+  code?: string;
+  actors: string[];
+  releaseDate?: string;
+  publisher?: string;
+  tags: string[];
+  rating?: string;
+  detailCompleted: boolean;
+  lastUpdatedAt: number;
+}
+
+export interface LibrarySearchQuery {
+  q: string;
+  type?: LibraryRecordType;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LibrarySearchResult {
+  items: LibrarySearchItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
 /** 本地库查询接口；found=false 表示该条目尚未采集或详情未补全。 */
 export const libraryApi = {
   /** 本地库里已采集的 JAV 详情（含磁力）；只读本地，不访问外部站点 */
@@ -91,6 +121,19 @@ export const libraryApi = {
     if (query.title) params.set('title', query.title);
     const res = await apiClient.get<{ success: boolean; data: LibraryRecordLookup }>(
       `/library/record?${params.toString()}`
+    );
+    return res.data;
+  },
+
+  /** 按关键词分页检索本地库已采集记录 */
+  search: async (query: LibrarySearchQuery): Promise<LibrarySearchResult> => {
+    const params = new URLSearchParams();
+    params.set('q', query.q);
+    if (query.type) params.set('type', query.type);
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const res = await apiClient.get<{ success: boolean; data: LibrarySearchResult }>(
+      `/library/search?${params.toString()}`
     );
     return res.data;
   },

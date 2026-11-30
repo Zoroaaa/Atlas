@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/services/api/queryClient';
@@ -20,14 +20,17 @@ import { NetworkStatusBar } from '@/components/layout/NetworkStatusBar';
 import { ToastContainer } from '@/components/ui/Toast';
 import { PwaPrompts } from '@/components/pwa/PwaPrompts';
 import { useFeatureFlags } from '@/contexts';
-import { HomePage } from '@/pages/HomePage';
-import { MainSearchPage } from '@/pages/MainSearchPage';
-import { LoginPage, RegisterPage, ForgotPasswordPage, GitHubCallbackPage, GoogleCallbackPage } from '@/pages/auth';
-import { MePage } from '@/pages/MePage';
+import { GitHubCallbackPage, GoogleCallbackPage } from '@/pages/auth';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { isAppShell } from '@/utils/appShell';
 
-// 非首屏页面按路由拆包：降低主包体积，缩短 App 冷启动时间
+// 按路由拆包：降低主包体积，缩短首屏与 App 冷启动时间
+const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })));
+const MainSearchPage = lazy(() => import('@/pages/MainSearchPage').then((m) => ({ default: m.MainSearchPage })));
+const LoginPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.ForgotPasswordPage })));
+const MePage = lazy(() => import('@/pages/MePage').then((m) => ({ default: m.MePage })));
 const TermsPage = lazy(() => import('@/pages/TermsPage').then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = lazy(() => import('@/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const HelpCenterPage = lazy(() => import('@/pages/help/HelpCenterPage').then((m) => ({ default: m.HelpCenterPage })));
@@ -113,32 +116,49 @@ const AppShellAwareHome: React.FC = () => {
   if (isAppShell()) {
     return <Navigate to="/login" replace />;
   }
-  return <AuthRedirect><HomePage /></AuthRedirect>;
+  return <AuthRedirect>{withSuspense(<HomePage />)}</AuthRedirect>;
 };
+
+/** 页面访问去重窗口（30 秒内同路径不重复上报）与防抖延迟（ms） */
+const PAGE_VIEW_DEDUP_MS = 30_000;
+const PAGE_VIEW_DEBOUNCE_MS = 800;
 
 // 页面访问追踪组件（挂在 BrowserRouter 内部以使用 useLocation）
 const PageTracker: React.FC = () => {
   const location = useLocation();
   const { isAuthenticated, user } = useAuthStore();
+  const lastTrackedRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     // 未登录时不发送分析请求，避免 401 触发全局 logout
     if (!isAuthenticated) return;
 
-    // 记录页面访问分析事件（静默失败，不影响用户体验）
-    const sessionId = sessionStorage.getItem('analytics_session_id') || (() => {
-      const id = Math.random().toString(36).slice(2);
-      sessionStorage.setItem('analytics_session_id', id);
-      return id;
-    })();
+    const path = location.pathname;
+    const now = Date.now();
+    const lastSentAt = lastTrackedRef.current.get(path);
+    if (lastSentAt !== undefined && now - lastSentAt < PAGE_VIEW_DEDUP_MS) {
+      return;
+    }
 
-    analyticsApi.recordEvent({
-      userId: user?.id,
-      sessionId,
-      eventType: 'page_view',
-      eventData: { path: location.pathname },
-      referer: document.referrer || undefined,
-    }).catch(() => {});
+    const timer = window.setTimeout(() => {
+      // 记录页面访问分析事件（静默失败，不影响用户体验）
+      const sessionId = sessionStorage.getItem('analytics_session_id') || (() => {
+        const id = Math.random().toString(36).slice(2);
+        sessionStorage.setItem('analytics_session_id', id);
+        return id;
+      })();
+
+      lastTrackedRef.current.set(path, Date.now());
+      analyticsApi.recordEvent({
+        userId: user?.id,
+        sessionId,
+        eventType: 'page_view',
+        eventData: { path },
+        referer: document.referrer || undefined,
+      }).catch(() => {});
+    }, PAGE_VIEW_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timer);
   }, [location.pathname, isAuthenticated, user?.id]);
 
   return null;
@@ -225,18 +245,18 @@ const App: React.FC = () => {
         </Route>
         {/* 个人资料 / 系统设置：桌面纳入统一 AppShell，移动端保持独立页 */}
         <Route element={<AccountLayout />}>
-          <Route path="/me" element={<GuardRoute><MePage /></GuardRoute>} />
+          <Route path="/me" element={<GuardRoute>{withSuspense(<MePage />)}</GuardRoute>} />
           <Route path="/settings" element={<GuardRoute>{withSuspense(<SettingsPage />)}</GuardRoute>} />
         </Route>
-        <Route path="/login" element={<AuthRedirect><LoginPage /></AuthRedirect>} />
-        <Route path="/register" element={<AuthRedirect><RegisterPage /></AuthRedirect>} />
-        <Route path="/forgot-password" element={<AuthRedirect><ForgotPasswordPage /></AuthRedirect>} />
+        <Route path="/login" element={<AuthRedirect>{withSuspense(<LoginPage />)}</AuthRedirect>} />
+        <Route path="/register" element={<AuthRedirect>{withSuspense(<RegisterPage />)}</AuthRedirect>} />
+        <Route path="/forgot-password" element={<AuthRedirect>{withSuspense(<ForgotPasswordPage />)}</AuthRedirect>} />
         {/* GitHub OAuth 回调 — 不加 AuthRedirect，否则已登录状态无法完成回调 */}
         <Route path="/auth/callback" element={<GitHubCallbackPage />} />
         <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
         <Route path="/main" element={
           <GuardRoute>
-            <MainSearchPage />
+            {withSuspense(<MainSearchPage />)}
           </GuardRoute>
         } />
         {/* 发现：推荐 / 最近热播 / TOP250 / 标签 / 女优各一个页面 */}
@@ -276,6 +296,7 @@ const App: React.FC = () => {
           <Route path="categories" element={<Navigate to="/dashboard/sources" replace />} />
           <Route path="favorites" element={withSuspense(<DashboardPage />)} />
           <Route path="history" element={withSuspense(<DashboardPage />)} />
+          <Route path="library" element={withSuspense(<DashboardPage />)} />
           <Route path="follows" element={withSuspense(<DashboardPage />)} />
           <Route path="follow-feed" element={withSuspense(<DashboardPage />)} />
           <Route path="notifications" element={withSuspense(<DashboardPage />)} />

@@ -240,6 +240,189 @@ async function findIdByQuery(
 
 // ── 公开 API ────────────────────────────────────────────────────────
 
+export interface LibrarySearchItem {
+  id: string;
+  recordType: LibraryRecordType;
+  title: string;
+  cover?: string;
+  code?: string;
+  actors: string[];
+  releaseDate?: string;
+  publisher?: string;
+  tags: string[];
+  rating?: string;
+  detailCompleted: boolean;
+  lastUpdatedAt: number;
+}
+
+export interface LibrarySearchQuery {
+  q: string;
+  type?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LibrarySearchResult {
+  items: LibrarySearchItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+// 转义 SQL LIKE 通配符，避免用户输入 % / _ 触发全表通配
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * 构造安全的 FTS5 查询表达式：按空白分词并加引号做前缀匹配，
+ * 避免用户输入 `-` / `:` / `*` 等字符触发 FTS5 语法错误。
+ */
+function buildFtsQuery(keyword: string): string | null {
+  const tokens = keyword
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replace(/"/g, '').trim())
+    .filter((t) => t.length >= 2);
+  if (tokens.length === 0) return null;
+  return tokens.map((t) => `"${t}"*`).join(' AND ');
+}
+
+function mapSummaryRows(
+  results: Array<Omit<RecordRow, 'duration' | 'content_data' | 'first_seen_at'>> | undefined
+): LibrarySearchItem[] {
+  const items: LibrarySearchItem[] = [];
+  for (const row of results || []) {
+    if (!isLibraryRecordType(row.record_type)) continue;
+    items.push({
+      id: row.id,
+      recordType: row.record_type,
+      title: row.title,
+      cover: pick(row.cover),
+      code: pick(row.code),
+      actors: parseList(row.actors),
+      releaseDate: pick(row.release_date),
+      publisher: pick(row.publisher),
+      tags: parseList(row.tags),
+      rating: pick(row.rating),
+      detailCompleted: row.detail_completed === 1,
+      lastUpdatedAt: Number(row.last_updated_at ?? 0),
+    });
+  }
+  return items;
+}
+
+/** 按关键词分页检索本地库已采集记录（优先 FTS5 全文索引，未命中或特殊字符回退 LIKE）。 */
+export async function searchLibraryRecords(
+  db: D1Database,
+  query: LibrarySearchQuery
+): Promise<LibrarySearchResult> {
+  const keyword = query.q.trim();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(Math.max(1, query.pageSize ?? 20), 50);
+  if (!keyword) {
+    return { items: [], total: 0, page, pageSize, hasMore: false };
+  }
+
+  const type = query.type && isLibraryRecordType(query.type) ? query.type : undefined;
+  const offset = (page - 1) * pageSize;
+
+  // 优先走 FTS5 索引（大幅降低 D1 Rows Read），异常或 0 命中时回退 LIKE 兜底中文子串
+  const ftsQuery = buildFtsQuery(keyword);
+  if (ftsQuery) {
+    try {
+      const ftsTypeClause = type ? 'AND r.record_type = ?' : '';
+      const ftsBinds: (string | number)[] = type ? [ftsQuery, type] : [ftsQuery];
+      const ftsCountRow = await db
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM data_records_fts f
+           JOIN data_records r ON r.rowid = f.rowid
+           WHERE data_records_fts MATCH ? ${ftsTypeClause}`
+        )
+        .bind(...ftsBinds)
+        .first<{ total: number }>();
+      const ftsTotal = Number(ftsCountRow?.total ?? 0);
+
+      if (ftsTotal > 0) {
+        const { results } = await db
+          .prepare(
+            `SELECT r.id, r.record_type, r.title, r.cover, r.code, r.actors, r.release_date,
+                    r.publisher, r.tags, r.rating, r.detail_completed, r.last_updated_at
+             FROM data_records_fts f
+             JOIN data_records r ON r.rowid = f.rowid
+             WHERE data_records_fts MATCH ? ${ftsTypeClause}
+             ORDER BY r.detail_completed DESC, r.last_updated_at DESC
+             LIMIT ? OFFSET ?`
+          )
+          .bind(...ftsBinds, pageSize, offset)
+          .all<Omit<RecordRow, 'duration' | 'content_data' | 'first_seen_at'>>();
+
+        const items = mapSummaryRows(results);
+        return {
+          items,
+          total: ftsTotal,
+          page,
+          pageSize,
+          hasMore: offset + items.length < ftsTotal,
+        };
+      }
+    } catch {
+      // 虚表未就绪或查询异常时静默回退 LIKE
+    }
+  }
+
+  const like = `%${escapeLikePattern(keyword)}%`;
+  const typeClause = type ? 'AND record_type = ?' : '';
+
+  const whereClause = `
+    (
+      title LIKE ? ESCAPE '\\'
+      OR code LIKE ? ESCAPE '\\'
+      OR actors LIKE ? ESCAPE '\\'
+      OR tags LIKE ? ESCAPE '\\'
+      OR publisher LIKE ? ESCAPE '\\'
+    )
+    ${typeClause}
+  `;
+  const whereBinds: (string | number)[] = type
+    ? [like, like, like, like, like, type]
+    : [like, like, like, like, like];
+
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) AS total FROM data_records WHERE ${whereClause}`)
+    .bind(...whereBinds)
+    .first<{ total: number }>();
+  const total = Number(countRow?.total ?? 0);
+
+  if (total === 0) {
+    return { items: [], total: 0, page, pageSize, hasMore: false };
+  }
+
+  const { results } = await db
+    .prepare(
+      `SELECT id, record_type, title, cover, code, actors, release_date,
+              publisher, tags, rating, detail_completed, last_updated_at
+       FROM data_records
+       WHERE ${whereClause}
+       ORDER BY detail_completed DESC, last_updated_at DESC
+       LIMIT ? OFFSET ?`
+    )
+    .bind(...whereBinds, pageSize, offset)
+    .all<Omit<RecordRow, 'duration' | 'content_data' | 'first_seen_at'>>();
+
+  const items = mapSummaryRows(results);
+
+  return {
+    items,
+    total,
+    page,
+    pageSize,
+    hasMore: offset + items.length < total,
+  };
+}
+
 /**
  * 按「类别 + code/url/标题」读取单条本地库记录。
  *

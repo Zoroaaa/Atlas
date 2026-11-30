@@ -97,6 +97,7 @@ export const dashboardNavGroups: WorkspaceNavGroup[] = [
       { id: 'follows', labelKey: 'nav:dashboard.items.follows', icon: <UserCheck className="h-[17px] w-[17px]" />, path: '/dashboard/follows' },
       { id: 'favorites', labelKey: 'nav:dashboard.items.favorites', icon: <Heart className="h-[17px] w-[17px]" />, path: '/dashboard/favorites' },
       { id: 'history', labelKey: 'nav:dashboard.items.history', icon: <History className="h-[17px] w-[17px]" />, path: '/dashboard/history' },
+      { id: 'library', labelKey: 'nav:dashboard.items.library', icon: <FolderOpen className="h-[17px] w-[17px]" />, path: '/dashboard/library' },
     ],
   },
   {

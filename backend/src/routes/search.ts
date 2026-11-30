@@ -328,15 +328,6 @@ searchRoutes.get('/quota', async (c) => {
 searchRoutes.get('/suggestions', async (c) => {
   const userPayload = c.get('user');
 
-  // 速率限制：每用户每分钟最多 30 次（自动补全高频场景）
-  const rateLimitKey = userPayload ? `suggestions:${userPayload.userId}` : `suggestions:ip:${c.req.header('cf-connecting-ip') || 'unknown'}`;
-  const rl = (await checkIsAdmin(c))
-    ? { allowed: true }
-    : await checkRateLimitD1(c.env.DB, rateLimitKey, 60_000, 30);
-  if (!rl.allowed) {
-    return c.json(error('RATE_LIMITED', '请求过于频繁，请稍后再试'), 429);
-  }
-
   const keyword = c.req.query('keyword');
   const source = c.req.query('source');
   const limit = Math.min(
@@ -344,7 +335,8 @@ searchRoutes.get('/suggestions', async (c) => {
     R.SUGGESTIONS.MAX_LIMIT
   );
 
-  if (!keyword || keyword.length < R.SUGGESTIONS.MIN_KEYWORD_LENGTH) {
+  const trimmedKeyword = keyword?.trim() || '';
+  if (trimmedKeyword.length < R.SUGGESTIONS.MIN_KEYWORD_LENGTH) {
     return c.json(success([]));
   }
 
@@ -355,9 +347,10 @@ searchRoutes.get('/suggestions', async (c) => {
       // ── suggestions 缓存 ───────────────────────────────
       // 5 分钟：自动补全触发频繁，缓存键只含 source + keyword（公共数据，可按 URL 共享）
       const SUGGESTIONS_CACHE_TTL = 5 * 60;
-      const cacheKey = new Request(`https://internal/suggestions/${source}/${encodeURIComponent(keyword)}`);
+      const cacheKey = new Request(`https://internal/suggestions/${source}/${encodeURIComponent(trimmedKeyword)}`);
       const cache = caches.default;
 
+      // 命中边缘缓存直接返回，避免为热词白白写入 D1 限流表
       const cached = await cache.match(cacheKey);
       if (cached) {
         return new Response(cached.body, {
@@ -368,9 +361,18 @@ searchRoutes.get('/suggestions', async (c) => {
         });
       }
 
+      // 缓存未命中：回源前按用户/IP 限流（每分钟最多 30 次）
+      const rateLimitKey = userPayload ? `suggestions:${userPayload.userId}` : `suggestions:ip:${c.req.header('cf-connecting-ip') || 'unknown'}`;
+      const rl = (await checkIsAdmin(c))
+        ? { allowed: true }
+        : await checkRateLimitD1(c.env.DB, rateLimitKey, 60_000, 30);
+      if (!rl.allowed) {
+        return c.json(error('RATE_LIMITED', '请求过于频繁，请稍后再试'), 429);
+      }
+
       try {
         setTmdbApiKey(c.env.TMDB_API_KEY ?? undefined);
-        const items = await provider.suggestions(keyword);
+        const items = await provider.suggestions(trimmedKeyword);
         // 统一返回格式：{ keyword, count }
         const mapped = items.map(item => ({
           keyword: item.text,
@@ -401,9 +403,15 @@ searchRoutes.get('/suggestions', async (c) => {
   // ── 通用模式：基于全局搜索历史统计 ─────────────────────
   // 数据量不大时直接查历史表；缓存和前端防抖是控制请求量的关键
   try {
-    const trimmedKeyword = keyword.trim();
-    if (trimmedKeyword.length < R.SUGGESTIONS.MIN_KEYWORD_LENGTH) {
-      return c.json(success([]));
+    // 若前面未走 Provider 分支（未做过限流），查 D1 前先限流
+    if (!source || source === 'all' || !providerRegistry.getByCategory(source)?.suggestions) {
+      const rateLimitKey = userPayload ? `suggestions:${userPayload.userId}` : `suggestions:ip:${c.req.header('cf-connecting-ip') || 'unknown'}`;
+      const rl = (await checkIsAdmin(c))
+        ? { allowed: true }
+        : await checkRateLimitD1(c.env.DB, rateLimitKey, 60_000, 30);
+      if (!rl.allowed) {
+        return c.json(error('RATE_LIMITED', '请求过于频繁，请稍后再试'), 429);
+      }
     }
 
     // 30 天窗口：只统计近期搜索，避免久远冷词长期霸占建议位

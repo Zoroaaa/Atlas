@@ -40,7 +40,7 @@ export const HELP_CATEGORIES: HelpCategoryDef[] = [
   {
     id: 'search',
     icon: Search,
-    sections: ['search-basics', 'tabs-diff', 'filters-sort', 'result-actions', 'history-favorites'],
+    sections: ['search-basics', 'tabs-diff', 'filters-sort', 'result-actions', 'history-favorites', 'library-search'],
   },
   {
     id: 'categories',

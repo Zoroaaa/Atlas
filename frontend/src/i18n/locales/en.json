@@ -90,7 +90,6 @@
     "locale": "English",
     "languageLabel": "Language"
   },
-
   "nav": {
     "logo": {
       "appName": "Atlas"
@@ -276,7 +275,8 @@
         "activities": "Activity Log",
         "sources": "Search Sources",
         "settings": "System Settings",
-        "categories": "Categories"
+        "categories": "Categories",
+        "library": "Library Search"
       }
     },
     "community": {
@@ -291,17 +291,50 @@
       }
     }
   },
-
   "tabs": {
-    "jav":      { "label": "JAV Search",  "short": "JAV",     "placeholder": "Enter code number or keywords to search...",   "description": "Search Japanese adult video code numbers and related resources" },
-    "anime":    { "label": "Anime Search",     "short": "Anime",  "placeholder": "Enter anime or series title...",               "description": "Search anime, series, manga and other ACG resources" },
-    "movie":    { "label": "Movie Search",     "short": "Movie",  "placeholder": "Enter movie or TV show title...",              "description": "Search movies, TV shows, variety shows and other video resources" },
-    "manga":    { "label": "Manga Search",     "short": "Manga",  "placeholder": "Enter manga title...",                         "description": "Search manga resources" },
-    "novel":    { "label": "Novel Search",     "short": "Novel",  "placeholder": "Enter book title, author, or keywords...",     "description": "Search Anna's Archive ebook resources" },
-    "sources":  { "label": "Sources Access",   "short": "Sources","placeholder": "Browse all available resource sites...",      "description": "Quick access to browse-type resource sites" },
-    "community":{ "label": "Community",        "short": "Community","placeholder": "Enter community...",                          "description": "Discover great content and interact with like-minded people" }
+    "jav": {
+      "label": "JAV Search",
+      "short": "JAV",
+      "placeholder": "Enter code number or keywords to search...",
+      "description": "Search Japanese adult video code numbers and related resources"
+    },
+    "anime": {
+      "label": "Anime Search",
+      "short": "Anime",
+      "placeholder": "Enter anime or series title...",
+      "description": "Search anime, series, manga and other ACG resources"
+    },
+    "movie": {
+      "label": "Movie Search",
+      "short": "Movie",
+      "placeholder": "Enter movie or TV show title...",
+      "description": "Search movies, TV shows, variety shows and other video resources"
+    },
+    "manga": {
+      "label": "Manga Search",
+      "short": "Manga",
+      "placeholder": "Enter manga title...",
+      "description": "Search manga resources"
+    },
+    "novel": {
+      "label": "Novel Search",
+      "short": "Novel",
+      "placeholder": "Enter book title, author, or keywords...",
+      "description": "Search Anna's Archive ebook resources"
+    },
+    "sources": {
+      "label": "Sources Access",
+      "short": "Sources",
+      "placeholder": "Browse all available resource sites...",
+      "description": "Quick access to browse-type resource sites"
+    },
+    "community": {
+      "label": "Community",
+      "short": "Community",
+      "placeholder": "Enter community...",
+      "description": "Discover great content and interact with like-minded people"
+    }
   },
-
   "sourceBoard": {
     "title": "Sources Catalog",
     "subtitle": "Browse cataloged resource sites and categories. The board is read-only and does not affect search.",
@@ -403,7 +436,6 @@
       "enriched": "Metadata"
     }
   },
-
   "auth": {
     "login": {
       "backHome": "Back to home",
@@ -573,7 +605,6 @@
       }
     }
   },
-
   "errors": {
     "boundary": {
       "title": "Page error occurred",
@@ -703,7 +734,6 @@
       }
     }
   },
-
   "sw": {
     "registerSuccess": "Service Worker registered successfully: {{scope}}",
     "registerFailed": "Service Worker registration failed: {{error}}",
@@ -717,17 +747,15 @@
     "updateApplyingTitle": "Updating",
     "updateApplyingDescription": "The page is about to refresh."
   },
-
   "pwa": {
     "installTitle": "Install Atlas",
     "installDescription": "Add to your home screen for faster launches and an app-like experience.",
     "installAction": "Install",
     "installDismissLabel": "Don't ask again",
     "iosTitle": "Add Atlas to your home screen",
-    "iosDescription": "In Safari, tap the Share button, then choose \u201cAdd to Home Screen\u201d.",
+    "iosDescription": "In Safari, tap the Share button, then choose “Add to Home Screen”.",
     "iosAction": "Got it"
   },
-
   "notifications": {
     "auth": {
       "loginSuccessTitle": "Login successful",
@@ -892,7 +920,6 @@
       "loginRequiredMessage": "This feature is available after login"
     }
   },
-
   "admin": {
     "table": {
       "scrollHint": "Swipe horizontally for more columns"
@@ -959,10 +986,10 @@
       "from": "Resolved from",
       "canonical": "Matched entities",
       "variants": "Available variants",
-    "lang": "Lang",
-    "variant": "Variant",
-    "source": "Source",
-    "confidence": "Confidence",
+      "lang": "Lang",
+      "variant": "Variant",
+      "source": "Source",
+      "confidence": "Confidence",
       "emptyVariants": "No variants resolved",
       "failed": "Request failed, please retry",
       "needKeyword": "Enter a keyword",
@@ -2186,7 +2213,6 @@
       }
     }
   },
-
   "home": {
     "hero": {
       "eyebrow": "Open source · Five categories · Multi-source",
@@ -2399,12 +2425,20 @@
       "greeting": "Hi",
       "guest": "Guest",
       "searchButton": "Search",
-      "code": { "label": "Code search", "placeholder": "Enter a code to search, e.g. SONE-520" },
-      "actress": { "label": "Actress search", "placeholder": "Enter an actress name to search" },
-      "title": { "label": "Movie title", "placeholder": "Enter a movie title to search" }
+      "code": {
+        "label": "Code search",
+        "placeholder": "Enter a code to search, e.g. SONE-520"
+      },
+      "actress": {
+        "label": "Actress search",
+        "placeholder": "Enter an actress name to search"
+      },
+      "title": {
+        "label": "Movie title",
+        "placeholder": "Enter a movie title to search"
+      }
     }
   },
-
   "terms": {
     "backHome": "Back to home",
     "title": "Terms of Service",
@@ -2432,7 +2466,6 @@
     "footer": "© {{year}} {{appName}} - Open-source project",
     "viewPrivacy": "View privacy policy"
   },
-
   "privacy": {
     "backHome": "Back to home",
     "title": "Privacy Policy",
@@ -2752,7 +2785,6 @@
       "daysAgo": "{{count}} day(s) ago"
     }
   },
-
   "jav": {
     "detail": {
       "copyMagnetTitle": "Copy magnet link",
@@ -2914,7 +2946,6 @@
       "favorite": "Add to favorites"
     }
   },
-
   "feedback": {
     "button": {
       "title": "Feedback & suggestions",
@@ -2980,7 +3011,6 @@
       }
     }
   },
-
   "community": {
     "share": {
       "toCommunity": "Share to community",
@@ -2988,7 +3018,6 @@
       "noMagnetsInLibrary": "No magnet links for this title in your local library yet — sharing with the info saved in your favorites"
     }
   },
-
   "ui": {
     "copyButton": {
       "defaultTitle": "Copy link"
@@ -3011,7 +3040,6 @@
       "tags": "Browse tags"
     }
   },
-
   "dashboard": {
     "overview": {
       "userLevel": {
@@ -3557,9 +3585,31 @@
       "deleteConfirmTextInvalid": "Please enter the correct confirmation text",
       "deleteFailed": "Deletion failed",
       "codeError": "Verification code is incorrect"
+    },
+    "librarySearch": {
+      "title": "Local Library Search",
+      "subtitle": "Search indexed local records directly without consuming external search quota",
+      "placeholder": "Search by title, code, actor, tag, or publisher...",
+      "searchBtn": "Search Library",
+      "totalCount": "{{count}} records matched",
+      "detailReady": "Full Detail",
+      "idleTitle": "Enter keywords to search the local library",
+      "idleDesc": "Look up cached records by title, code, actor, tag, or publisher. Click any card to inspect magnets and details.",
+      "emptyTitle": "No matching local records",
+      "emptyDesc": "Try a shorter keyword, switch categories, or run an external search.",
+      "goExternalSearch": "Search Externally",
+      "errorTitle": "Library search failed",
+      "errorDesc": "Please try again later or refresh the page.",
+      "types": {
+        "all": "All",
+        "jav": "JAV",
+        "anime": "Anime",
+        "movie": "Movie",
+        "manga": "Manga",
+        "novel": "Novel"
+      }
     }
   },
-
   "search": {
     "anime": {
       "type": {
@@ -4554,7 +4604,7 @@
         ],
         "steps": [
           "Browse and test: open the Sources page, expand categories, click check for a health check, or follow the link to visit a site.",
-      "Probe all: on the Source Management page click \"Probe All\" to check the current list in batches of 20, showing a status and reason per source. Full probes are limited (about 6 per hour, 12 per day); when exhausted you will be asked to retry later.",
+          "Probe all: on the Source Management page click \"Probe All\" to check the current list in batches of 20, showing a status and reason per source. Full probes are limited (about 6 per hour, 12 per day); when exhausted you will be asked to retry later.",
           "Manage your own sources: open Dashboard → Sources, click “New major category” or “New category” under My Sources, then add a source inside it.",
           "To add sources under a system category, switch to the System Sources tab and click new category on that major category; it returns to My Sources afterwards.",
           "Disabling or deleting a source takes effect immediately, and caches are invalidated by source version."
@@ -4911,7 +4961,7 @@
         ],
         "caveats": [
           "Passwords must be 6–100 characters.",
-        "Registration requires agreeing to the Terms of Service and Privacy Policy, both linked from the sign-up page and the landing-page footer.",
+          "Registration requires agreeing to the Terms of Service and Privacy Policy, both linked from the sign-up page and the landing-page footer.",
           "A taken username or email is reported before the code is sent, so no email quota is wasted.",
           "Do not share your account."
         ]
@@ -5102,6 +5152,24 @@
           "Replies are not guaranteed for every item; duplicates are merged.",
           "For account-data issues, include roughly when it happened and which category you used.",
           "Processing or resolved feedback cannot be deleted; deleting feedback is permanent."
+        ]
+      },
+      "library-search": {
+        "title": "Local Library Search",
+        "summary": "Search records already indexed in the local library from your personal center without making external requests or using daily search quota.",
+        "features": [
+          "Paginated lookup across title, code, actor/author, tags, and publisher, with category filters for JAV, Anime, Movie, Manga, and Novel.",
+          "Click any result card to open the Library Detail Modal with magnet links, tags, and metadata.",
+          "Jump straight to external aggregated search with one click when a title is not yet indexed."
+        ],
+        "steps": [
+          "Sign in and open Personal Center, then select \"Library Search\" from the sidebar or menu.",
+          "Enter your keywords, pick a category (defaults to All), and click \"Search Library\".",
+          "Click a result card to inspect details, or click \"Search Externally\" to fetch new records."
+        ],
+        "caveats": [
+          "Only previously indexed public metadata is searchable here; unindexed titles must be fetched via external search first.",
+          "To prevent scraping abuse, local library search is rate-limited to 60 requests per minute."
         ]
       }
     }

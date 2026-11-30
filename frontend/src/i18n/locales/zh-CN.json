@@ -90,7 +90,6 @@
     "locale": "简体中文",
     "languageLabel": "语言"
   },
-
   "nav": {
     "logo": {
       "appName": "Atlas"
@@ -276,7 +275,8 @@
         "activities": "活动记录",
         "sources": "搜索源管理",
         "settings": "系统设置",
-        "categories": "分类管理"
+        "categories": "分类管理",
+        "library": "本地库直搜"
       }
     },
     "community": {
@@ -291,17 +291,50 @@
       }
     }
   },
-
   "tabs": {
-    "jav":      { "label": "JAV搜索", "short": "JAV",  "placeholder": "输入番号、关键词搜索资源...", "description": "搜索日本成人视频番号和相关资源" },
-    "anime":    { "label": "动漫搜索",     "short": "动漫", "placeholder": "输入动漫名称、番剧名称...",     "description": "搜索动漫、番剧、漫画等ACG资源" },
-    "movie":    { "label": "影视搜索",     "short": "影视", "placeholder": "输入电影、电视剧名称...",     "description": "搜索电影、电视剧、综艺等影视资源" },
-    "manga":    { "label": "漫画搜索",     "short": "漫画", "placeholder": "输入漫画名称...",             "description": "搜索漫画资源" },
-    "novel":    { "label": "小说搜索",     "short": "小说", "placeholder": "输入书名、作者、关键词...", "description": "搜索 Anna's Archive 电子书资源" },
-    "sources":  { "label": "搜索源访问",   "short": "源站", "placeholder": "浏览所有可用资源站点...",     "description": "快速访问各类浏览型资源站点" },
-    "community":{ "label": "社区",         "short": "社区", "placeholder": "进入社区...",                 "description": "发现精彩内容，与同好交流互动" }
+    "jav": {
+      "label": "JAV搜索",
+      "short": "JAV",
+      "placeholder": "输入番号、关键词搜索资源...",
+      "description": "搜索日本成人视频番号和相关资源"
+    },
+    "anime": {
+      "label": "动漫搜索",
+      "short": "动漫",
+      "placeholder": "输入动漫名称、番剧名称...",
+      "description": "搜索动漫、番剧、漫画等ACG资源"
+    },
+    "movie": {
+      "label": "影视搜索",
+      "short": "影视",
+      "placeholder": "输入电影、电视剧名称...",
+      "description": "搜索电影、电视剧、综艺等影视资源"
+    },
+    "manga": {
+      "label": "漫画搜索",
+      "short": "漫画",
+      "placeholder": "输入漫画名称...",
+      "description": "搜索漫画资源"
+    },
+    "novel": {
+      "label": "小说搜索",
+      "short": "小说",
+      "placeholder": "输入书名、作者、关键词...",
+      "description": "搜索 Anna's Archive 电子书资源"
+    },
+    "sources": {
+      "label": "搜索源访问",
+      "short": "源站",
+      "placeholder": "浏览所有可用资源站点...",
+      "description": "快速访问各类浏览型资源站点"
+    },
+    "community": {
+      "label": "社区",
+      "short": "社区",
+      "placeholder": "进入社区...",
+      "description": "发现精彩内容，与同好交流互动"
+    }
   },
-
   "sourceBoard": {
     "title": "源站收录",
     "subtitle": "浏览已收录的资源站点与分类；看板只做展示，不改变现有搜索链路",
@@ -403,7 +436,6 @@
       "enriched": "元数据型"
     }
   },
-
   "auth": {
     "login": {
       "backHome": "返回首页",
@@ -573,7 +605,6 @@
       }
     }
   },
-
   "errors": {
     "boundary": {
       "title": "页面发生错误",
@@ -703,7 +734,6 @@
       }
     }
   },
-
   "sw": {
     "registerSuccess": "Service Worker 注册成功: {{scope}}",
     "registerFailed": "Service Worker 注册失败: {{error}}",
@@ -717,7 +747,6 @@
     "updateApplyingTitle": "正在更新",
     "updateApplyingDescription": "页面即将自动刷新。"
   },
-
   "pwa": {
     "installTitle": "安装 Atlas",
     "installDescription": "添加到主屏幕，打开更快，使用更接近原生应用。",
@@ -727,7 +756,6 @@
     "iosDescription": "在 Safari 中点击分享按钮，再选择「添加到主屏幕」。",
     "iosAction": "知道了"
   },
-
   "notifications": {
     "auth": {
       "loginSuccessTitle": "登录成功",
@@ -892,7 +920,6 @@
       "loginRequiredMessage": "登录后才能使用此功能"
     }
   },
-
   "admin": {
     "table": {
       "scrollHint": "左右滑动查看更多列"
@@ -959,10 +986,10 @@
       "from": "解析来源",
       "canonical": "命中的实体",
       "variants": "可用变体",
-    "lang": "语言",
-    "variant": "变体",
-    "source": "来源",
-    "confidence": "置信度",
+      "lang": "语言",
+      "variant": "变体",
+      "source": "来源",
+      "confidence": "置信度",
       "emptyVariants": "未解析出变体",
       "failed": "操作失败，请稍后重试",
       "needKeyword": "请输入关键词",
@@ -2186,7 +2213,6 @@
       }
     }
   },
-
   "home": {
     "hero": {
       "eyebrow": "开源 · 五类内容 · 多源聚合",
@@ -2399,12 +2425,20 @@
       "greeting": "嗨",
       "guest": "访客",
       "searchButton": "搜索",
-      "code": { "label": "番号搜索", "placeholder": "输入番号搜索，如 SONE-520" },
-      "actress": { "label": "女优搜索", "placeholder": "输入女优名搜索" },
-      "title": { "label": "影片标题", "placeholder": "输入影片标题搜索" }
+      "code": {
+        "label": "番号搜索",
+        "placeholder": "输入番号搜索，如 SONE-520"
+      },
+      "actress": {
+        "label": "女优搜索",
+        "placeholder": "输入女优名搜索"
+      },
+      "title": {
+        "label": "影片标题",
+        "placeholder": "输入影片标题搜索"
+      }
     }
   },
-
   "terms": {
     "backHome": "返回首页",
     "title": "服务条款",
@@ -2432,7 +2466,6 @@
     "footer": "© {{year}} {{appName}} - 开源项目",
     "viewPrivacy": "查看隐私政策"
   },
-
   "privacy": {
     "backHome": "返回首页",
     "title": "隐私政策",
@@ -2752,7 +2785,6 @@
       "daysAgo": "{{count}}天前"
     }
   },
-
   "jav": {
     "detail": {
       "copyMagnetTitle": "复制磁力链接",
@@ -2914,7 +2946,6 @@
       "favorite": "收藏"
     }
   },
-
   "feedback": {
     "button": {
       "title": "反馈与建议",
@@ -2980,7 +3011,6 @@
       }
     }
   },
-
   "community": {
     "share": {
       "toCommunity": "分享到社区",
@@ -2988,7 +3018,6 @@
       "noMagnetsInLibrary": "本地库里暂时没有这部影片的磁力链接，已按收藏里的信息分享"
     }
   },
-
   "ui": {
     "copyButton": {
       "defaultTitle": "复制链接"
@@ -3011,7 +3040,6 @@
       "tags": "标签浏览"
     }
   },
-
   "dashboard": {
     "overview": {
       "userLevel": {
@@ -3557,9 +3585,31 @@
       "deleteConfirmTextInvalid": "请输入正确的确认文字",
       "deleteFailed": "删除失败",
       "codeError": "验证码错误"
+    },
+    "librarySearch": {
+      "title": "本地库直搜",
+      "subtitle": "直接检索已收录的本地数据资产，不消耗外部搜索配额",
+      "placeholder": "输入片名、番号、演员、标签或发行商...",
+      "searchBtn": "检索本地库",
+      "totalCount": "共命中 {{count}} 条记录",
+      "detailReady": "完整详情",
+      "idleTitle": "输入关键词检索本地库",
+      "idleDesc": "支持按标题、番号、演员、标签或发行商搜索已沉淀的数据记录，点击结果可直接查看磁力与详情。",
+      "emptyTitle": "本地库暂无匹配记录",
+      "emptyDesc": "可以尝试缩短关键词、切换类别，或前往外部聚合搜索获取新数据。",
+      "goExternalSearch": "前往全网搜索",
+      "errorTitle": "本地库检索失败",
+      "errorDesc": "请稍后重试或刷新页面。",
+      "types": {
+        "all": "全部",
+        "jav": "JAV",
+        "anime": "动漫",
+        "movie": "影视",
+        "manga": "漫画",
+        "novel": "小说"
+      }
     }
   },
-
   "search": {
     "anime": {
       "type": {
@@ -4554,7 +4604,7 @@
         ],
         "steps": [
           "浏览与检测：进入「源站」页，展开大类与分类，点检测按钮做健康检查，或点外链访问站点。",
-      "全量探测：在「搜索源」页点「全量探测」，按 20 个一批依次检测当前列表，逐条显示状态与原因；探测次数有限（约每小时 6 次全量、每天 12 次），用完会提示稍后再试。",
+          "全量探测：在「搜索源」页点「全量探测」，按 20 个一批依次检测当前列表，逐条显示状态与原因；探测次数有限（约每小时 6 次全量、每天 12 次），用完会提示稍后再试。",
           "管理自己的源：进入个人中心 → 搜索源，在「我的源」点“新建大类”或“新建分类”，再在分类下新建搜索源。",
           "需要在系统分类下补充来源时，切到「系统源」Tab，在对应大类点新建分类；创建后会自动切回「我的源」。",
           "停用或删除来源后，相关搜索立即使用新的源集合，缓存按源版本自动失效。"
@@ -4911,7 +4961,7 @@
         ],
         "caveats": [
           "密码长度必须为 6–100 位。",
-        "注册前需勾选同意《服务条款》与《隐私政策》，两份文件可从注册页与门户页页脚打开。",
+          "注册前需勾选同意《服务条款》与《隐私政策》，两份文件可从注册页与门户页页脚打开。",
           "用户名或邮箱已被占用时，会在发送验证码之前直接提示，不浪费邮件配额。",
           "不要与他人共享账号。"
         ]
@@ -5102,6 +5152,24 @@
           "反馈不保证逐条回复，重复问题会合并处理。",
           "涉及账号数据的排查，请提供大致发生时间与使用的栏目。",
           "处理中或已解决的反馈不能删除，删除反馈后无法恢复。"
+        ]
+      },
+      "library-search": {
+        "title": "本地库直搜",
+        "summary": "在个人中心直接检索系统已收录的本地数据记录，不发起外部站点请求，也不消耗每日搜索配额。",
+        "features": [
+          "支持按标题、番号、演员/作者、标签与发行商进行分页检索，并可按 JAV / 动漫 / 影视 / 漫画 / 小说筛选。",
+          "点击任意命中卡片直接打开「本地库详情卡」，查看磁力链接、标签与作品资料。",
+          "若本地库未收录该条目，可一键跳转全网聚合搜索继续查找。"
+        ],
+        "steps": [
+          "登录账号后进入个人中心，点击左侧或菜单中的「本地库直搜」。",
+          "输入关键词并选择目标类别（默认「全部」），点击「检索本地库」。",
+          "在结果列表点击目标卡片查看详情，或点击「前往全网搜索」补充采集。"
+        ],
+        "caveats": [
+          "本地库仅包含系统已沉淀的公开作品元数据，未搜索采集过的冷门作品需先通过全网搜索入库。",
+          "为防止恶意扫库，本地库直搜设有每分钟 60 次的防刷限流。"
         ]
       }
     }

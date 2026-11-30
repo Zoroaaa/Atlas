@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { OverviewManager } from './OverviewManager';
 import { SourceManager } from './SourceManager';
 import { FavoritesManager, HistoryManager } from './FavoritesHistoryManager';
+import { LibrarySearchManager } from './LibrarySearchManager';
 import { StatsManager } from './StatsManager';
 import { FollowsManager } from './FollowsManager';
 import { FollowFeedManager } from './FollowFeedManager';
@@ -36,6 +37,10 @@ export const DashboardPage: React.FC = () => {
   
   if (path.startsWith('/dashboard/history')) {
     return <HistoryManager />;
+  }
+
+  if (path.startsWith('/dashboard/library')) {
+    return <LibrarySearchManager />;
   }
   
   if (path.startsWith('/dashboard/follow-feed')) {
