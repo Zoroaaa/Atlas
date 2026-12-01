@@ -82,6 +82,12 @@ export interface Env {
   // AI 别名候选生成（旁路，默认关闭）
   ENABLE_ALIAS_AI?: string;
   ALIAS_AI_MODEL?: string;
+
+  // Web Push VAPID（secrets；base64url 原始值，未配置时推送整体禁用）
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** 联系地址，需为 mailto: 或 https: 链接；缺省回退站点地址 */
+  VAPID_SUBJECT?: string;
 }
 
 // ── 推荐系统类型 ──

@@ -5,9 +5,11 @@
  * 首次抓取只建立基线，不通知，避免一关注就收到一堆旧作。
  */
 import { FOLLOW } from '@/constants';
+import type { Env } from '@/types';
 import { getHtml, parseActressList, parseGrid, type JavItem } from '@/services/jav-utils';
 import { normalizeActressKeyword } from '@/services/actress-name-map';
 import { upsertWorksToLibrary } from '@/services/library-writer';
+import { sendPushToFollowUsers } from '@/services/push-service';
 
 const JAVBUS_BASE = 'https://www.javbus.com';
 
@@ -194,6 +196,8 @@ interface WatchRow {
 
 export interface SyncWatchOptions {
   tmdbApiKey?: string;
+  /** 传入后才会尝试 Web Push；未配置 VAPID 时服务内部自动跳过 */
+  env?: Env;
 }
 
 export interface SyncResult {
@@ -301,7 +305,7 @@ export async function syncWatch(db: D1Database, key: string, options: SyncWatchO
   }
 
   try {
-    await notifyFollowers(db, watch, fresh);
+    await notifyFollowers(db, watch, fresh, options.env);
   } catch (err) {
     // 通知失败不影响检测结果：作品已入库，本次新作下一轮不会重复推送，
     // 但也不能让通知写失败把整轮标记为抓取失败
@@ -319,7 +323,7 @@ export async function syncWatch(db: D1Database, key: string, options: SyncWatchO
  * 站内未设置 = 开启，邮件未设置 = 关闭且邮箱必须已验证。
  * id 只需唯一，交给 SQL 侧随机 hex，省掉逐行生成。
  */
-async function notifyFollowers(db: D1Database, watch: WatchRow, fresh: JavItem[]): Promise<void> {
+async function notifyFollowers(db: D1Database, watch: WatchRow, fresh: JavItem[], env?: Env): Promise<void> {
   const codes = fresh.map((w) => w.code);
   const preview = fresh.slice(0, 5).map((w) => `${w.code} ${w.title || ''}`.trim());
   const body = preview.join('\n') + (fresh.length > preview.length ? `\n…共 ${fresh.length} 部` : '');
@@ -364,10 +368,23 @@ async function notifyFollowers(db: D1Database, watch: WatchRow, fresh: JavItem[]
     )
     .bind(title, body, payload, dedupKey, now, watch.key)
     .run();
+
+  // 推送：最多 20 条、5 并发；只发给开启了该类型推送且未静音该关注对象的订阅
+  if (env) {
+    await sendPushToFollowUsers(db, env, watch.key, 'follow.new_work', {
+      title,
+      body,
+      url: `/dashboard/follow-feed?entity=${encodeURIComponent(watch.key)}`,
+      tag: dedupKey,
+    }).catch((err) => console.error('[follow] push notify failed:', err));
+  }
 }
 
 /** 定时任务：检查最久没检查的一批（有关注者的）关注对象，失败按指数退避 */
-export async function runWatchCheck(db: D1Database, tmdbApiKey?: string): Promise<{ checked: number; failed: number }> {
+export async function runWatchCheck(
+  db: D1Database,
+  options: SyncWatchOptions = {}
+): Promise<{ checked: number; failed: number }> {
   const due = await db
     .prepare(
       `SELECT w.key FROM actress_watch w
@@ -385,7 +402,7 @@ export async function runWatchCheck(db: D1Database, tmdbApiKey?: string): Promis
   // 5 个一批并发抓取，批间等待 10 秒：一轮 20 个拆成 4 批，避免瞬时打满 JavBus
   for (let i = 0; i < keys.length; i += FOLLOW.WATCH_GROUP_SIZE) {
     const group = keys.slice(i, i + FOLLOW.WATCH_GROUP_SIZE);
-    const results = await Promise.allSettled(group.map((key) => syncWatch(db, key, { tmdbApiKey })));
+    const results = await Promise.allSettled(group.map((key) => syncWatch(db, key, options)));
     for (const r of results) {
       if (r.status === 'rejected' || !r.value.ok) failed++;
     }

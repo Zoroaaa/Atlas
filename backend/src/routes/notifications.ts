@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { Env } from '@/types';
 import { success, error } from '@/utils';
 import { authMiddleware } from '@/middleware/auth';
-import { NOTIFICATION } from '@/constants';
+import { NOTIFICATION, PUSH } from '@/constants';
 import {
   getEmailInfo,
   getPreferences,
@@ -29,54 +29,30 @@ import {
 } from '@/services/email-notification';
 import { checkRateLimitD1 } from '@/utils/rate-limit';
 import { EMAIL } from '@/constants';
+import {
+  countInboxNotifications,
+  deleteNotificationById,
+  deleteReadNotifications,
+  dismissAnnouncement,
+  listActiveAnnouncements,
+  listInboxNotifications,
+  markAllActiveAnnouncementsRead,
+  markAllNotificationsRead,
+  markAnnouncementsRead,
+  markNotificationsRead,
+} from '@/repositories/notification-repository';
+import { findUserEmailInfo } from '@/repositories/user-repository';
+import {
+  countPushSubscriptions,
+  deletePushSubscriptionsByUser,
+  findPushSubscriptionByEndpoint,
+  upsertPushSubscription,
+} from '@/repositories/push-repository';
+import { getPushPublicConfig, isPushConfigured } from '@/services/push-service';
 
 export const notificationRoutes = new Hono<{ Bindings: Env }>();
 
 notificationRoutes.use('*', authMiddleware);
-
-interface NotificationRow {
-  id: string;
-  type: string;
-  title: string;
-  body: string;
-  payload: string;
-  created_at: number;
-  read_at: number | null;
-}
-
-interface AnnouncementRow {
-  id: string;
-  title: string;
-  content: string;
-  type: string;
-  created_at: number;
-  read_at: number | null;
-}
-
-/** 当前有效公告 + 当前用户的已读状态；unreadOnly 时只返回未读 */
-async function listActiveAnnouncements(
-  db: D1Database,
-  userId: string,
-  unreadOnly: boolean
-): Promise<AnnouncementRow[]> {
-  const now = Date.now();
-  const rows = await db
-    .prepare(
-      `SELECT a.id, a.title, a.content, a.type, a.created_at, r.read_at
-       FROM site_announcements a
-       LEFT JOIN user_announcement_reads r
-         ON r.announcement_id = a.id AND r.user_id = ?
-       WHERE a.is_active = 1
-         AND (a.start_time IS NULL OR a.start_time <= ?)
-         AND (a.end_time IS NULL OR a.end_time >= ?)
-         AND r.dismissed_at IS NULL
-         ${unreadOnly ? 'AND r.read_at IS NULL' : ''}
-       ORDER BY a.created_at DESC`
-    )
-    .bind(userId, now, now)
-    .all<AnnouncementRow>();
-  return rows.results || [];
-}
 
 function parsePayload(raw: string): Record<string, unknown> {
   try {
@@ -98,17 +74,12 @@ notificationRoutes.get('/', async (c) => {
       Math.max(1, parseInt(c.req.query('pageSize') || '20', 10) || 20)
     );
     const unreadOnly = c.req.query('unreadOnly') === '1';
-    const where = unreadOnly ? 'user_id = ? AND read_at IS NULL' : 'user_id = ?';
     const offset = (page - 1) * pageSize;
 
     // 公告数量少，全部取出后与通知做一次有序合并；通知只需取到当前页末尾
-    const [rows, totalRow, announcementsInApp, unread] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT id, type, title, body, payload, created_at, read_at FROM notifications
-         WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET 0`
-      ).bind(user.userId, offset + pageSize).all<NotificationRow>(),
-      c.env.DB.prepare(`SELECT COUNT(*) AS count FROM notifications WHERE ${where}`)
-        .bind(user.userId).first<{ count: number }>(),
+    const [rows, total, announcementsInApp, unread] = await Promise.all([
+      listInboxNotifications(c.env.DB, user.userId, unreadOnly, offset + pageSize),
+      countInboxNotifications(c.env.DB, user.userId, unreadOnly),
       isNotificationInAppEnabled(c.env.DB, user.userId, 'site.announcement'),
       getUnreadCount(c.env.DB, user.userId),
     ]);
@@ -126,7 +97,7 @@ notificationRoutes.get('/', async (c) => {
       createdAt: r.created_at,
       isRead: r.read_at !== null,
     }));
-    const notificationItems = (rows.results || []).map((r) => ({
+    const notificationItems = rows.map((r) => ({
       id: r.id,
       type: r.type,
       title: r.title,
@@ -142,7 +113,7 @@ notificationRoutes.get('/', async (c) => {
 
     return c.json(success({
       items,
-      total: (totalRow?.count ?? 0) + announcementRows.length,
+      total: total + announcementRows.length,
       unread,
       page,
       pageSize,
@@ -160,6 +131,82 @@ notificationRoutes.get('/unread-count', async (c) => {
   } catch (err) {
     console.error('Get unread count error:', err);
     return c.json(error('SERVER_ERROR', '获取未读数失败'), 500);
+  }
+});
+
+// ── 浏览器推送订阅 ───────────────────────────────────────
+
+/** 前端据此判断是否展示推送入口；未配置 VAPID 时 enabled=false */
+notificationRoutes.get('/push/key', async (c) => {
+  return c.json(success(getPushPublicConfig(c.env)));
+});
+
+/** 保存当前浏览器的推送订阅；同一 endpoint 重复提交只更新凭据 */
+notificationRoutes.post('/push/subscribe', async (c) => {
+  const user = c.get('user');
+
+  try {
+    if (!isPushConfigured(c.env)) {
+      return c.json(error('PUSH_DISABLED', '推送服务未启用'), 503);
+    }
+
+    const body = await c.req.json<{
+      endpoint?: unknown;
+      keys?: { p256dh?: unknown; auth?: unknown };
+    }>().catch(() => ({} as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }));
+
+    const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const p256dh = typeof body.keys?.p256dh === 'string' ? body.keys.p256dh : '';
+    const auth = typeof body.keys?.auth === 'string' ? body.keys.auth : '';
+
+    let validEndpoint = false;
+    try {
+      const url = new URL(endpoint);
+      validEndpoint = url.protocol === 'https:' && endpoint.length <= 2048;
+    } catch {
+      validEndpoint = false;
+    }
+    if (!validEndpoint) return c.json(error('VALIDATION_ERROR', '推送端点无效'), 400);
+    // p256dh 是 65 字节公钥的 base64url（约 87 字符），auth 是 16 字节密钥
+    if (!/^[A-Za-z0-9_-]{40,200}$/.test(p256dh) || !/^[A-Za-z0-9_-]{8,100}$/.test(auth)) {
+      return c.json(error('VALIDATION_ERROR', '推送密钥无效'), 400);
+    }
+
+    const existing = await findPushSubscriptionByEndpoint(c.env.DB, endpoint);
+    if (!existing || existing.user_id !== user.userId) {
+      const count = await countPushSubscriptions(c.env.DB, user.userId);
+      if (count >= PUSH.MAX_SUBSCRIPTIONS_PER_USER) {
+        return c.json(
+          error('PUSH_LIMIT', `最多绑定 ${PUSH.MAX_SUBSCRIPTIONS_PER_USER} 台设备，请先退订其他设备`),
+          400
+        );
+      }
+    }
+
+    await upsertPushSubscription(c.env.DB, {
+      userId: user.userId,
+      endpoint,
+      p256dh,
+      auth,
+      userAgent: c.req.header('User-Agent')?.slice(0, 300) ?? null,
+      now: Date.now(),
+    });
+    return c.json(success({ subscribed: true }));
+  } catch (err) {
+    console.error('Save push subscription error:', err);
+    return c.json(error('SERVER_ERROR', '保存推送订阅失败'), 500);
+  }
+});
+
+/** 退订当前用户的全部浏览器推送 */
+notificationRoutes.delete('/push/subscribe', async (c) => {
+  const user = c.get('user');
+  try {
+    await deletePushSubscriptionsByUser(c.env.DB, user.userId);
+    return c.json(success({ subscribed: false }));
+  } catch (err) {
+    console.error('Delete push subscription error:', err);
+    return c.json(error('SERVER_ERROR', '退订推送失败'), 500);
   }
 });
 
@@ -181,44 +228,14 @@ notificationRoutes.post('/read', async (c) => {
         .filter(Boolean);
       const notificationIds = ids.filter((id) => !id.startsWith(prefix));
 
-      if (notificationIds.length > 0) {
-        const placeholders = notificationIds.map(() => '?').join(',');
-        await c.env.DB.prepare(
-          `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (${placeholders})`
-        ).bind(now, user.userId, ...notificationIds).run();
-      }
-      if (announcementIds.length > 0) {
-        await c.env.DB.batch(
-          announcementIds.map((id) =>
-            c.env.DB.prepare(
-              `INSERT INTO user_announcement_reads (user_id, announcement_id, read_at, dismissed_at)
-               SELECT ?, a.id, ?, NULL FROM site_announcements a WHERE a.id = ?
-               ON CONFLICT(user_id, announcement_id)
-               DO UPDATE SET read_at = COALESCE(user_announcement_reads.read_at, excluded.read_at)`
-            ).bind(user.userId, now, id)
-          )
-        );
-      }
+      await markNotificationsRead(c.env.DB, user.userId, notificationIds, now);
+      await markAnnouncementsRead(c.env.DB, user.userId, announcementIds, now);
     } else {
-      await c.env.DB.prepare(
-        'UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL'
-      ).bind(now, user.userId).run();
+      await markAllNotificationsRead(c.env.DB, user.userId, now);
 
       // 全部已读：把当前有效公告也标记为已读（保留已有删除状态）
       if (await isNotificationInAppEnabled(c.env.DB, user.userId, 'site.announcement')) {
-        await c.env.DB.batch([
-          c.env.DB.prepare(
-            `INSERT OR IGNORE INTO user_announcement_reads (user_id, announcement_id, read_at, dismissed_at)
-             SELECT ?, a.id, ?, NULL
-             FROM site_announcements a
-             WHERE a.is_active = 1
-               AND (a.start_time IS NULL OR a.start_time <= ?)
-               AND (a.end_time IS NULL OR a.end_time >= ?)`
-          ).bind(user.userId, now, now, now),
-          c.env.DB.prepare(
-            'UPDATE user_announcement_reads SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND dismissed_at IS NULL'
-          ).bind(now, user.userId),
-        ]);
+        await markAllActiveAnnouncementsRead(c.env.DB, user.userId, now);
       }
     }
 
@@ -233,7 +250,7 @@ notificationRoutes.post('/read', async (c) => {
 notificationRoutes.delete('/read', async (c) => {
   const user = c.get('user');
   try {
-    await c.env.DB.prepare('DELETE FROM notifications WHERE user_id = ? AND read_at IS NOT NULL').bind(user.userId).run();
+    await deleteReadNotifications(c.env.DB, user.userId);
     return c.json(success({ unread: await getUnreadCount(c.env.DB, user.userId) }));
   } catch (err) {
     console.error('Clear read notifications error:', err);
@@ -249,19 +266,9 @@ notificationRoutes.delete('/:id', async (c) => {
 
   try {
     if (id.startsWith(prefix)) {
-      const announcementId = id.slice(prefix.length);
-      const now = Date.now();
-      await c.env.DB.prepare(
-        `INSERT INTO user_announcement_reads (user_id, announcement_id, read_at, dismissed_at)
-         SELECT ?, a.id, ?, ? FROM site_announcements a WHERE a.id = ?
-         ON CONFLICT(user_id, announcement_id)
-         DO UPDATE SET
-           read_at = COALESCE(user_announcement_reads.read_at, excluded.read_at),
-           dismissed_at = excluded.dismissed_at`
-      ).bind(user.userId, now, now, announcementId).run();
+      await dismissAnnouncement(c.env.DB, user.userId, id.slice(prefix.length), Date.now());
     } else {
-      await c.env.DB.prepare('DELETE FROM notifications WHERE user_id = ? AND id = ?')
-        .bind(user.userId, id).run();
+      await deleteNotificationById(c.env.DB, user.userId, id);
     }
     return c.json(success({ unread: await getUnreadCount(c.env.DB, user.userId) }));
   } catch (err) {
@@ -270,20 +277,20 @@ notificationRoutes.delete('/:id', async (c) => {
   }
 });
 
-async function preferencesPayload(db: D1Database, userId: string) {
+async function preferencesPayload(env: Env, userId: string) {
   const [preferences, email, settings] = await Promise.all([
-    getPreferences(db, userId),
-    getEmailInfo(db, userId),
-    getSettings(db, userId),
+    getPreferences(env.DB, userId),
+    getEmailInfo(env.DB, userId),
+    getSettings(env.DB, userId),
   ]);
-  return { preferences, email, settings };
+  return { preferences, email, settings, push: getPushPublicConfig(env) };
 }
 
 /** 通知偏好：各类型的站内/邮件开关、邮箱验证状态与全局设置一并返回 */
 notificationRoutes.get('/preferences', async (c) => {
   const user = c.get('user');
   try {
-    return c.json(success(await preferencesPayload(c.env.DB, user.userId)));
+    return c.json(success(await preferencesPayload(c.env, user.userId)));
   } catch (err) {
     console.error('Get notification preferences error:', err);
     return c.json(error('SERVER_ERROR', '获取通知偏好失败'), 500);
@@ -294,7 +301,7 @@ notificationRoutes.put('/preferences', async (c) => {
   const user = c.get('user');
 
   try {
-    const body = await c.req.json<{ type?: unknown; inApp?: unknown; email?: unknown }>().catch(() => ({} as Record<string, unknown>));
+    const body = await c.req.json<{ type?: unknown; inApp?: unknown; email?: unknown; push?: unknown }>().catch(() => ({} as Record<string, unknown>));
     if (!isNotificationType(body.type)) {
       return c.json(error('VALIDATION_ERROR', '通知类型无效'), 400);
     }
@@ -302,9 +309,14 @@ notificationRoutes.put('/preferences', async (c) => {
     if (body.email === true && !(await getEmailInfo(c.env.DB, user.userId)).verified) {
       return c.json(error('EMAIL_NOT_VERIFIED', '请先验证邮箱后再开启邮件通知'), 400);
     }
+    // 未配置 VAPID 时拒绝开启，避免前端显示一个永远不会生效的开关
+    if (body.push === true && !isPushConfigured(c.env)) {
+      return c.json(error('PUSH_DISABLED', '推送服务未启用'), 400);
+    }
     await setPreference(c.env.DB, user.userId, body.type, {
       inApp: typeof body.inApp === 'boolean' ? body.inApp : undefined,
       email: typeof body.email === 'boolean' ? body.email : undefined,
+      push: typeof body.push === 'boolean' ? body.push : undefined,
     });
 
     // 事后再打开公告邮件：补发近期公告，dedup_key 保证不会重复入队
@@ -313,7 +325,7 @@ notificationRoutes.put('/preferences', async (c) => {
         .catch((err) => console.error('Backfill announcement emails error:', err));
     }
 
-    return c.json(success(await preferencesPayload(c.env.DB, user.userId)));
+    return c.json(success(await preferencesPayload(c.env, user.userId)));
   } catch (err) {
     console.error('Set notification preference error:', err);
     return c.json(error('SERVER_ERROR', '保存通知偏好失败'), 500);
@@ -328,7 +340,7 @@ notificationRoutes.put('/settings', async (c) => {
       return c.json(error('VALIDATION_ERROR', '参数无效'), 400);
     }
     await setSettings(c.env.DB, user.userId, { emailHideDetails: body.emailHideDetails });
-    return c.json(success(await preferencesPayload(c.env.DB, user.userId)));
+    return c.json(success(await preferencesPayload(c.env, user.userId)));
   } catch (err) {
     console.error('Set notification settings error:', err);
     return c.json(error('SERVER_ERROR', '保存失败'), 500);
@@ -340,10 +352,7 @@ notificationRoutes.post('/email/test', async (c) => {
   const user = c.get('user');
 
   try {
-    const row = await c.env.DB
-      .prepare('SELECT email, email_verified, settings FROM users WHERE id = ?')
-      .bind(user.userId)
-      .first<{ email: string | null; email_verified: number; settings: string | null }>();
+    const row = await findUserEmailInfo(c.env.DB, user.userId);
     if (!row?.email || row.email_verified !== 1) {
       return c.json(error('EMAIL_NOT_VERIFIED', '请先验证邮箱'), 400);
     }

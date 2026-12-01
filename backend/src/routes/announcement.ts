@@ -9,6 +9,14 @@ import { success, error, generateId, logUserAction } from '@/utils';
 import { authMiddleware, adminMiddleware } from '@/middleware/auth';
 import { validateBody, schemas } from '@/validation';
 import { enqueueAnnouncementEmail } from '@/services/notification-service';
+import {
+  announcementExists,
+  deleteAnnouncement,
+  insertAnnouncement,
+  listPublicAnnouncements,
+  listAnnouncementsForAdmin,
+  updateAnnouncement,
+} from '@/repositories/announcement-repository';
 
 export const announcementRoutes = new Hono<{ Bindings: Env }>();
 
@@ -16,20 +24,8 @@ export const announcementRoutes = new Hono<{ Bindings: Env }>();
 // GET /api/announcements  — 公开接口：获取当前有效公告（无需登录）
 // -----------------------------------------------------------------------
 announcementRoutes.get('/', async (c) => {
-  const now = Date.now();
-
   try {
-    const items = await c.env.DB.prepare(`
-      SELECT id, title, content, type, is_pinned, created_at
-      FROM site_announcements
-      WHERE is_active = 1
-        AND (start_time IS NULL OR start_time <= ?)
-        AND (end_time IS NULL OR end_time >= ?)
-      ORDER BY is_pinned DESC, created_at DESC
-      LIMIT 10
-    `).bind(now, now).all();
-
-    return c.json(success(items.results || []));
+    return c.json(success(await listPublicAnnouncements(c.env.DB, Date.now())));
   } catch (err) {
     console.error('Get announcements error:', err);
     return c.json(error('SERVER_ERROR', '获取公告失败'), 500);
@@ -44,24 +40,18 @@ announcementRoutes.get('/admin/list', authMiddleware, adminMiddleware, async (c)
   const pageSize = Math.min(parseInt(c.req.query('pageSize') || '20'), 50);
 
   try {
-    const countResult = await c.env.DB.prepare(
-      'SELECT COUNT(*) as total FROM site_announcements'
-    ).first<{ total: number }>();
-
-    const items = await c.env.DB.prepare(`
-      SELECT a.*, u.username as admin_username
-      FROM site_announcements a
-      LEFT JOIN users u ON a.admin_user_id = u.id
-      ORDER BY a.created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(pageSize, (page - 1) * pageSize).all();
+    const { items, total } = await listAnnouncementsForAdmin(
+      c.env.DB,
+      pageSize,
+      (page - 1) * pageSize
+    );
 
     return c.json(success({
-      items: items.results || [],
-      total: countResult?.total || 0,
+      items,
+      total,
       page,
       pageSize,
-      totalPages: Math.ceil((countResult?.total || 0) / pageSize),
+      totalPages: Math.ceil(total / pageSize),
     }));
   } catch (err) {
     console.error('Admin list announcements error:', err);
@@ -82,23 +72,18 @@ announcementRoutes.post('/admin', authMiddleware, adminMiddleware, validateBody(
     const now = Date.now();
     const id = generateId();
 
-    await c.env.DB.prepare(`
-      INSERT INTO site_announcements (
-        id, title, content, type, is_pinned, is_active,
-        start_time, end_time, admin_user_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
+    await insertAnnouncement(c.env.DB, {
       id,
-      title.trim(),
-      content.trim(),
-      type || 'info',
-      isPinned ? 1 : 0,
-      isActive === false ? 0 : 1,
-      startTime || null,
-      endTime || null,
-      adminUser.userId,
-      now, now
-    ).run();
+      title: title.trim(),
+      content: content.trim(),
+      type: type || 'info',
+      isPinned: isPinned ? 1 : 0,
+      isActive: isActive === false ? 0 : 1,
+      startTime: startTime || null,
+      endTime: endTime || null,
+      adminUserId: adminUser.userId,
+      now,
+    });
 
     // 公告邮件默认关闭：只给已自行开启“站点公告 · 邮件”的用户入队
     await enqueueAnnouncementEmail(c.env.DB, {
@@ -123,38 +108,27 @@ announcementRoutes.post('/admin', authMiddleware, adminMiddleware, validateBody(
 // -----------------------------------------------------------------------
 announcementRoutes.put('/admin/:id', authMiddleware, adminMiddleware, validateBody(schemas.announcement.update), async (c) => {
   const adminUser = c.get('user') as JwtPayload;
-  const id = c.req.param('id');
+  const id = c.req.param('id') ?? '';
 
   const body = c.get('validatedBody') as z.infer<typeof schemas.announcement.update>;
   const { title, content, type, isPinned, isActive, startTime, endTime } = body;
 
   // 校验存在性
-  const existing = await c.env.DB.prepare('SELECT id FROM site_announcements WHERE id = ?').bind(id).first();
-  if (!existing) return c.json(error('NOT_FOUND', '公告不存在'), 404);
+  if (!(await announcementExists(c.env.DB, id))) {
+    return c.json(error('NOT_FOUND', '公告不存在'), 404);
+  }
 
   try {
-    const now = Date.now();
-    await c.env.DB.prepare(`
-      UPDATE site_announcements SET
-        title = COALESCE(?, title),
-        content = COALESCE(?, content),
-        type = COALESCE(?, type),
-        is_pinned = COALESCE(?, is_pinned),
-        is_active = COALESCE(?, is_active),
-        start_time = COALESCE(?, start_time),
-        end_time = COALESCE(?, end_time),
-        updated_at = ?
-      WHERE id = ?
-    `).bind(
-      title?.trim() || null,
-      content?.trim() || null,
-      type || null,
-      isPinned !== undefined ? (isPinned ? 1 : 0) : null,
-      isActive !== undefined ? (isActive ? 1 : 0) : null,
-      startTime !== undefined ? startTime : null,
-      endTime !== undefined ? endTime : null,
-      now, id
-    ).run();
+    await updateAnnouncement(c.env.DB, id, {
+      title: title?.trim() || null,
+      content: content?.trim() || null,
+      type: type || null,
+      isPinned: isPinned !== undefined ? (isPinned ? 1 : 0) : null,
+      isActive: isActive !== undefined ? (isActive ? 1 : 0) : null,
+      startTime: startTime !== undefined ? startTime : null,
+      endTime: endTime !== undefined ? endTime : null,
+      now: Date.now(),
+    });
 
     await logUserAction(c.env, adminUser.userId, 'admin_update_announcement', { id }, c);
     return c.json(success(null, '公告更新成功'));
@@ -169,17 +143,14 @@ announcementRoutes.put('/admin/:id', authMiddleware, adminMiddleware, validateBo
 // -----------------------------------------------------------------------
 announcementRoutes.delete('/admin/:id', authMiddleware, adminMiddleware, async (c) => {
   const adminUser = c.get('user') as JwtPayload;
-  const id = c.req.param('id');
+  const id = c.req.param('id') ?? '';
 
   try {
-    const existing = await c.env.DB.prepare('SELECT id FROM site_announcements WHERE id = ?').bind(id).first();
-    if (!existing) return c.json(error('NOT_FOUND', '公告不存在'), 404);
+    if (!(await announcementExists(c.env.DB, id))) {
+      return c.json(error('NOT_FOUND', '公告不存在'), 404);
+    }
 
-    // 先清理该公告尚未发送的邮件，避免删除后仍继续投递
-    await c.env.DB.prepare(
-      "DELETE FROM email_queue WHERE status = 'pending' AND dedup_key = ?"
-    ).bind(`announcement:${id}`).run();
-    await c.env.DB.prepare('DELETE FROM site_announcements WHERE id = ?').bind(id).run();
+    await deleteAnnouncement(c.env.DB, id);
     await logUserAction(c.env, adminUser.userId, 'admin_delete_announcement', { id }, c);
     return c.json(success(null, '公告已删除'));
   } catch (err) {

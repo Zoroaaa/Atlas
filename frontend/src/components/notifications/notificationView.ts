@@ -27,6 +27,15 @@ export function describeNotification(item: NotificationItem, t: TFunction): Noti
       code: works[0]?.code,
     };
   }
+  if (item.type === 'content.subscription') {
+    const works = item.payload.works ?? [];
+    const count = item.payload.count ?? works.length;
+    return {
+      title: t('notify:contentSubscription', { label: item.payload.label ?? '', count }),
+      body: works.slice(0, 3).map((w) => w.code || w.title).join('、') + (count > 3 ? '…' : ''),
+      code: works[0]?.code,
+    };
+  }
   if (item.type === 'community.like') {
     return {
       title: t('notify:communityLike', { name: item.payload.actorName ?? '' }),

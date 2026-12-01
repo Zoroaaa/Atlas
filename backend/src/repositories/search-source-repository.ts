@@ -491,6 +491,48 @@ export function filterEnabledSources(
   return disabled && disabled.size > 0 ? sources.filter(s => !disabled.has(s.id)) : sources;
 }
 
+/** 健康探测只需要的最小源信息 */
+export interface ProbeSourceRow {
+  id: string;
+  name: string;
+  url_template: string;
+  homepage_url: string | null;
+  owner_id: string | null;
+}
+
+/** 按 id 读取源，不校验可见性；调用方负责归属与状态判断 */
+export async function findSourceById(db: D1Database, sourceId: string): Promise<SearchSource | null> {
+  return db.prepare('SELECT * FROM search_sources WHERE id = ?').bind(sourceId).first<SearchSource>();
+}
+
+/** 按 id 批量读取启用中的源，供批量健康探测 */
+export async function listActiveSourcesByIds(
+  db: D1Database,
+  sourceIds: string[]
+): Promise<ProbeSourceRow[]> {
+  if (sourceIds.length === 0) return [];
+  const placeholders = sourceIds.map(() => '?').join(',');
+  const rows = await db
+    .prepare(
+      `SELECT id, name, url_template, homepage_url, owner_id FROM search_sources
+       WHERE id IN (${placeholders}) AND is_active = 1`
+    )
+    .bind(...sourceIds)
+    .all<ProbeSourceRow>();
+  return rows.results || [];
+}
+
+/** 探测历史只需要的最小源信息（不含 is_active，便于对停用源给出 404） */
+export async function findSourceProbeMetaById(
+  db: D1Database,
+  sourceId: string
+): Promise<Omit<ProbeSourceRow, 'homepage_url'> | null> {
+  return db
+    .prepare('SELECT id, name, url_template, owner_id FROM search_sources WHERE id = ?')
+    .bind(sourceId)
+    .first<Omit<ProbeSourceRow, 'homepage_url'>>();
+}
+
 /** 搜索源 → 结果卡片（按源的语言能力替换关键词占位符） */
 export async function toSourceCards(
   db: D1Database,

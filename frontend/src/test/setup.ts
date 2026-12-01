@@ -1,5 +1,4 @@
 import '@testing-library/jest-dom';
-import i18next from '@/i18n';
 
 // jsdom 没有 matchMedia，主题 store 在导入时会读取系统主题
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
@@ -32,5 +31,8 @@ if (typeof globalThis.ResizeObserver !== 'function') {
   });
 }
 
-// 测试断言基于中文文案；语言检测在测试环境会落到英文，这里固定为 zh-CN
-await i18next.changeLanguage('zh-CN');
+// 测试断言基于中文文案：先写入 languageStore 的持久化语言再加载 i18n，
+// 让初始语言直接落到 bundle 内的 zh-CN，避免按 navigator（通常 en-US）额外加载英文资源
+localStorage.setItem('language-storage', JSON.stringify({ state: { language: 'zh-CN' }, version: 0 }));
+const { i18nReady } = await import('@/i18n');
+await i18nReady;

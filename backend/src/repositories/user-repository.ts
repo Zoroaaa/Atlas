@@ -38,6 +38,96 @@ export async function findUserWithRoleById(db: D1Database, id: string): Promise<
   return db.prepare(`${USER_WITH_ROLE_SELECT} WHERE u.id = ?`).bind(id).first<UserWithRole>();
 }
 
+// ── OAuth 账号 ──────────────────────────────────────────────────────
+
+export type OAuthProvider = 'github' | 'google';
+
+/** OAuth 三方 id 列名只能来自联合类型白名单，避免拼接注入 */
+function oauthColumns(provider: OAuthProvider): { idColumn: string; nameColumn: string } {
+  return provider === 'github'
+    ? { idColumn: 'github_id', nameColumn: 'github_username' }
+    : { idColumn: 'google_id', nameColumn: 'google_username' };
+}
+
+/** 按三方账号 id 查询本地用户（含角色） */
+export async function findUserByOAuthId(
+  db: D1Database,
+  provider: OAuthProvider,
+  oauthId: string
+): Promise<UserWithRole | null> {
+  const { idColumn } = oauthColumns(provider);
+  return db
+    .prepare(`${USER_WITH_ROLE_SELECT} WHERE u.${idColumn} = ?`)
+    .bind(oauthId)
+    .first<UserWithRole>();
+}
+
+/** 按邮箱查询用户（含角色），用于 OAuth 邮箱命中后自动绑定 */
+export async function findUserWithRoleByEmail(
+  db: D1Database,
+  email: string
+): Promise<UserWithRole | null> {
+  return db.prepare(`${USER_WITH_ROLE_SELECT} WHERE u.email = ?`).bind(email).first<UserWithRole>();
+}
+
+/** 邮箱命中已有账号时补绑三方 id，下次可直接按三方 id 命中 */
+export async function linkOAuthAccount(
+  db: D1Database,
+  provider: OAuthProvider,
+  oauthId: string,
+  oauthUsername: string | null,
+  userId: string,
+  now: number
+): Promise<void> {
+  const { idColumn, nameColumn } = oauthColumns(provider);
+  await db
+    .prepare(`UPDATE users SET ${idColumn} = ?, ${nameColumn} = ?, updated_at = ? WHERE id = ?`)
+    .bind(oauthId, oauthUsername, now, userId)
+    .run();
+}
+
+export interface OAuthUserInput {
+  id: string;
+  username: string;
+  email: string;
+  passwordHash: string;
+  oauthId: string;
+  oauthUsername: string | null;
+  now: number;
+}
+
+/** 新建 OAuth 用户：邮箱视为已验证，登录信息在 code 兑换时再更新 */
+export async function insertOAuthUser(
+  db: D1Database,
+  provider: OAuthProvider,
+  input: OAuthUserInput
+): Promise<void> {
+  const { idColumn, nameColumn } = oauthColumns(provider);
+  await db
+    .prepare(
+      `INSERT INTO users
+        (id, username, email, password_hash, ${idColumn}, ${nameColumn},
+         created_at, updated_at, settings, is_active, last_login, login_count, email_verified)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      input.id,
+      input.username,
+      input.email,
+      input.passwordHash,
+      input.oauthId,
+      input.oauthUsername,
+      input.now,
+      input.now,
+      JSON.stringify({}),
+      1,
+      input.now,
+      1,
+      1
+    )
+    .run();
+}
+
 /** 按 id 查询完整用户行 */
 export async function findUserById(db: D1Database, id: string): Promise<User | null> {
   return db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<User>();
@@ -100,6 +190,30 @@ export async function recordLogin(db: D1Database, userId: string, now: number): 
   await db
     .prepare('UPDATE users SET last_login = ?, login_count = login_count + 1, updated_at = ? WHERE id = ?')
     .bind(now, now, userId)
+    .run();
+}
+
+/** 查询发邮件所需的最小用户字段（邮箱、验证状态、语言设置） */
+export async function findUserEmailInfo(
+  db: D1Database,
+  id: string
+): Promise<{ email: string | null; email_verified: number; settings: string | null } | null> {
+  return db
+    .prepare('SELECT email, email_verified, settings FROM users WHERE id = ?')
+    .bind(id)
+    .first<{ email: string | null; email_verified: number; settings: string | null }>();
+}
+
+/** 保存用户设置（JSON 字符串） */
+export async function updateUserSettings(
+  db: D1Database,
+  userId: string,
+  settings: string,
+  now: number
+): Promise<void> {
+  await db
+    .prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?')
+    .bind(settings, now, userId)
     .run();
 }
 

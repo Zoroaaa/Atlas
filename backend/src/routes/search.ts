@@ -23,6 +23,7 @@ import {
   getNextTierProgress,
 } from '@/services/search-tier';
 import { providerRegistry, type SearchProvider } from '@/services/search-provider';
+import { buildSearchCacheKey, shouldReadSearchCache } from '@/services/search-cache';
 import { setTmdbApiKey } from '@/providers/movie-provider';
 import { persistDataRecord } from '@/services/data-storage';
 import {
@@ -85,7 +86,7 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
   }
 
   const body = c.get('validatedBody') as z.infer<typeof schemas.search.search>;
-  const { keyword, page = 1, pageSize = 20, majorCategoryId, javSubMode } = body;
+  const { keyword, page = 1, pageSize = 20, majorCategoryId, javSubMode, refresh } = body;
 
   if (!keyword || !keyword.trim()) {
     return c.json(error('VALIDATION_ERROR', '搜索关键词不能为空'), 400);
@@ -129,20 +130,19 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
         // JAV / Novel 的响应体含「按用户过滤的搜索源列表」（用户启用项 + 用户私有源），
         // 属于用户态数据，必须按用户隔离缓存键，否则不同用户会互相串源列表。
         const isUserScoped = provider.injectsUserSources === true;
-        // 子模式（如 JAV 的 code/title/actress）结果完全不同，必须纳入缓存键，否则互相串数据
-        const subModeKey = javSubMode ? `&sub=${encodeURIComponent(javSubMode)}` : '';
-        const userKey = isUserScoped ? `&u=${encodeURIComponent(userPayload?.userId || 'anonymous')}` : '';
-        // 用户禁用源必须进入缓存键：否则关闭某个源后，TTL 内的旧缓存仍会返回该源的结果，
-        // 表现为「源管理设置不生效」。排序保证同一集合生成同一个键。
-        const sourceKey = isUserScoped && disabledSources && disabledSources.size > 0
-          ? `&ds=${encodeURIComponent([...disabledSources].sort().join(','))}`
-          : '';
-        // 版本号覆盖「新增/修改个人源」与「管理员修改系统源」两种场景；
-        // 只靠禁用集合无法感知源定义变化，会把旧源列表缓存到 TTL 结束。
-        const revisionKey = `&sr=${sourceState.userRevision}&gsr=${sourceState.systemRevision}`;
-        const cacheKey = new Request(
-          `https://internal/search/${encodeURIComponent(majorCategoryId)}/${encodeURIComponent(trimmedKeyword)}?page=${limitPage}${subModeKey}${userKey}${sourceKey}${revisionKey}&v=${SEARCH_CACHE_VERSION}`
-        );
+        // 用户禁用源、个人源/系统源版本均进入键：否则设置变化后 TTL 内仍返回旧源列表
+        const cacheKey = new Request(buildSearchCacheKey({
+          categoryId: majorCategoryId,
+          keyword: trimmedKeyword,
+          page: limitPage,
+          subMode: javSubMode,
+          userId: userPayload?.userId,
+          userScoped: isUserScoped,
+          disabledSources,
+          userRevision: sourceState.userRevision,
+          systemRevision: sourceState.systemRevision,
+          version: SEARCH_CACHE_VERSION,
+        }));
         // 用户态响应不得声明为 public：真实请求 URL /api/search 不含用户标识，
         // 一旦被中间层按公共 URL 缓存就会跨用户泄露。
         const cacheControl = isUserScoped
@@ -150,7 +150,8 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
           : `public, max-age=${SEARCH_CACHE_TTL}`;
         const cache = caches.default;
 
-        const cached = await cache.match(cacheKey);
+        // 主动刷新只跳过读取，结果仍写回同一键，立即替换旧缓存
+        const cached = shouldReadSearchCache(refresh) ? await cache.match(cacheKey) : null;
         if (cached) {
           // 缓存命中同样要补写搜索历史：否则命中缓存的用户历史 results_count 恒为 0、增强元数据缺失
           const cachedText = await cached.text();
@@ -223,15 +224,8 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
           return newResponse;
         } catch (err) {
           console.error(`[Provider:${provider.id}] search error:`, err);
-          // 搜索失败，删除已写入的历史记录
-          if (historyId && userPayload) {
-            try {
-              await deleteSearchHistory(c.env.DB, historyId, userPayload.userId);
-            } catch (delErr) {
-              console.error('[search] Failed to delete history on error:', delErr);
-            }
-          }
-          return c.json(error('SERVER_ERROR', '搜索失败'), 500);
+          // 交由外层统一清理历史并抛出，让 onError 写入 system_errors 并回传 errorId
+          throw err;
         }
       }
     }
@@ -273,7 +267,8 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
         console.error('[search] Failed to delete history on error:', delErr);
       }
     }
-    return c.json(error('SERVER_ERROR', '搜索失败'), 500);
+    // 抛给 onError：写入 system_errors，响应带 errorId 供用户反馈定位
+    throw err;
   }
 });
 

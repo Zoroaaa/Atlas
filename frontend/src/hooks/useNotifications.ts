@@ -106,8 +106,8 @@ export function useNotificationPreferenceActions() {
   };
 
   const setPreference = useMutation({
-    mutationFn: (vars: { type: string; inApp?: boolean; email?: boolean }) =>
-      notificationApi.setPreference(vars.type, { inApp: vars.inApp, email: vars.email }),
+    mutationFn: (vars: { type: string; inApp?: boolean; email?: boolean; push?: boolean }) =>
+      notificationApi.setPreference(vars.type, { inApp: vars.inApp, email: vars.email, push: vars.push }),
     onSuccess: save,
     onError: (err) => {
       toast.error(
@@ -137,6 +137,19 @@ export function useNotificationPreferenceActions() {
     },
   });
 
+  const subscribePush = useMutation({
+    mutationFn: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      notificationApi.pushSubscribe(subscription),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: notificationKeys.prefs(userId) }); },
+    onError: () => toast.error(i18next.t('notify:prefs.pushEnableFailed')),
+  });
+
+  const unsubscribePush = useMutation({
+    mutationFn: () => notificationApi.pushUnsubscribe(),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: notificationKeys.prefs(userId) }); },
+    onError: () => toast.error(i18next.t('notify:prefs.pushDisableFailed')),
+  });
+
   const sendVerifyCode = useMutation({
     mutationFn: () => authApi.sendCurrentEmailCode(),
     onError: (err) => {
@@ -164,5 +177,5 @@ export function useNotificationPreferenceActions() {
     },
   });
 
-  return { setPreference, setSettings, sendTestEmail, sendVerifyCode, verifyEmail };
+  return { setPreference, setSettings, sendTestEmail, sendVerifyCode, verifyEmail, subscribePush, unsubscribePush };
 }

@@ -70,3 +70,21 @@ export interface FollowFeedSearchData {
   page: number;
   pageSize: number;
 }
+
+/** 内容订阅类型：关键词 / 系列 / 制作商 */
+export type ContentSubscriptionKind = 'keyword' | 'series' | 'publisher';
+
+export interface ContentSubscription {
+  id: string;
+  kind: ContentSubscriptionKind;
+  value: string;
+  label: string;
+  notifyInApp: boolean;
+  createdAt: number;
+  lastCheckedAt: number;
+}
+
+export interface ContentSubscriptionsData {
+  subscriptions: ContentSubscription[];
+  limit: number;
+}

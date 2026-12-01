@@ -5,13 +5,29 @@
  */
 import { Hono, Context, Next } from 'hono';
 import { Env, JwtPayload } from '@/types';
-import { success, error, verifyToken, generateId, logUserAction, escapeLikePattern } from '@/utils';
+import { success, error, verifyToken, logUserAction, escapeLikePattern } from '@/utils';
 import { feedbackSchema } from '@/utils/validators';
 import { checkIsAdmin } from '@/middleware/auth';
 import { z } from 'zod';
 import { validateBody, schemas } from '@/validation';
 import { sendEmail, logEmailSend } from '@/services/email-sender';
 import { emitNotification } from '@/services/notification-service';
+import { findUserEmailInfo } from '@/repositories/user-repository';
+import {
+  insertFeedback,
+  listMyFeedback,
+  findOwnFeedbackStatus,
+  deleteOwnFeedback,
+  listAdminFeedback,
+  getFeedbackStats,
+  findAdminFeedbackDetail,
+  findAdminFeedbackBrief,
+  deleteFeedback,
+  deleteFeedbackNotifications,
+  findFeedbackWithUser,
+  updateFeedbackHandling,
+  markFeedbackEmailSent,
+} from '@/repositories/feedback-repository';
 
 export const feedbackRoutes = new Hono<{ Bindings: Env }>();
 
@@ -55,36 +71,27 @@ feedbackRoutes.post('/', validateBody(schemas.feedback.create), async (c) => {
 
   try {
     const now = Date.now();
-    const feedbackId = generateId();
     const ip = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null;
     const ua = c.req.header('User-Agent') || null;
 
     // 未显式填写联系邮箱时回退到账号邮箱，否则管理员无法回复
     let resolvedEmail = contactEmail || null;
     if (user?.userId && !resolvedEmail) {
-      const u = await c.env.DB.prepare('SELECT email FROM users WHERE id = ?')
-        .bind(user.userId).first<{ email: string }>();
+      const u = await findUserEmailInfo(c.env.DB, user.userId);
       resolvedEmail = u?.email || null;
     }
 
-    await c.env.DB.prepare(`
-      INSERT INTO user_feedback (
-        id, user_id, contact_email, type, title, content,
-        page_url, user_agent, ip_address, status, priority,
-        email_sent, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'normal', 0, ?, ?)
-    `).bind(
-      feedbackId,
-      user?.userId || null,
-      resolvedEmail,
+    const feedbackId = await insertFeedback(c.env.DB, {
+      userId: user?.userId || null,
+      contactEmail: resolvedEmail,
       type,
-      title.trim(),
-      content.trim(),
-      pageUrl || null,
-      ua,
-      ip,
-      now, now
-    ).run();
+      title: title.trim(),
+      content: content.trim(),
+      pageUrl: pageUrl || null,
+      userAgent: ua,
+      ipAddress: ip,
+      now,
+    });
 
     if (user?.userId) {
       await logUserAction(c.env, user.userId, 'submit_feedback', {
@@ -111,27 +118,20 @@ feedbackRoutes.get('/my', async (c) => {
   const statusFilter = status && ['pending', 'processing', 'resolved', 'closed'].includes(status) ? status : null;
 
   try {
-    const where = statusFilter ? 'WHERE user_id = ? AND status = ?' : 'WHERE user_id = ?';
-    const params: string[] = statusFilter ? [user.userId, statusFilter] : [user.userId];
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM user_feedback ${where}`
-    ).bind(...params).first<{ total: number }>();
-
-    const items = await c.env.DB.prepare(`
-      SELECT id, type, title, content, status, priority, admin_reply, email_sent, created_at, updated_at
-      FROM user_feedback
-      ${where}
-      ORDER BY created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, pageSize, (page - 1) * pageSize).all();
+    const { items, total } = await listMyFeedback(
+      c.env.DB,
+      user.userId,
+      statusFilter,
+      pageSize,
+      (page - 1) * pageSize
+    );
 
     return c.json(success({
-      items: items.results || [],
-      total: countResult?.total || 0,
+      items,
+      total,
       page,
       pageSize,
-      totalPages: Math.ceil((countResult?.total || 0) / pageSize),
+      totalPages: Math.ceil(total / pageSize),
     }));
   } catch (err) {
     console.error('Get my feedback error:', err);
@@ -148,18 +148,14 @@ feedbackRoutes.delete('/my/:id', async (c) => {
   const feedbackId = c.req.param('id');
 
   try {
-    const item = await c.env.DB.prepare(
-      'SELECT id, status FROM user_feedback WHERE id = ? AND user_id = ?'
-    ).bind(feedbackId, user.userId).first<{ id: string; status: string }>();
+    const item = await findOwnFeedbackStatus(c.env.DB, feedbackId, user.userId);
 
     if (!item) return c.json(error('NOT_FOUND', '反馈不存在'), 404);
     if (!['pending', 'closed'].includes(item.status)) {
       return c.json(error('VALIDATION_ERROR', '处理中或已解决的反馈不能删除'), 400);
     }
 
-    await c.env.DB.prepare(
-      'DELETE FROM user_feedback WHERE id = ? AND user_id = ?'
-    ).bind(feedbackId, user.userId).run();
+    await deleteOwnFeedback(c.env.DB, feedbackId, user.userId);
 
     await logUserAction(c.env, user.userId, 'delete_feedback', { feedbackId }, c);
 
@@ -211,39 +207,19 @@ feedbackRoutes.get('/admin/list', async (c) => {
   const search = c.req.query('search');
 
   try {
-    let where = 'WHERE 1=1';
-    const params: (string | number)[] = [];
-
-    if (status) { where += ' AND f.status = ?'; params.push(status); }
-    if (type) { where += ' AND f.type = ?'; params.push(type); }
-    if (priority) { where += ' AND f.priority = ?'; params.push(priority); }
-    if (search) {
-      const pattern = `%${escapeLikePattern(search)}%`;
-      where += " AND (f.title LIKE ? ESCAPE '\\' OR f.content LIKE ? ESCAPE '\\')";
-      params.push(pattern, pattern);
-    }
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM user_feedback f ${where}`
-    ).bind(...params).first<{ total: number }>();
-
-    const items = await c.env.DB.prepare(`
-      SELECT f.*, u.username, u.email as user_email
-      FROM user_feedback f
-      LEFT JOIN users u ON f.user_id = u.id
-      ${where}
-      ORDER BY
-        CASE f.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
-        f.created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, pageSize, (page - 1) * pageSize).all();
+    const { items, total } = await listAdminFeedback(c.env.DB, {
+      status: status ?? undefined,
+      type: type ?? undefined,
+      priority: priority ?? undefined,
+      searchPattern: search ? `%${escapeLikePattern(search)}%` : undefined,
+    }, pageSize, (page - 1) * pageSize);
 
     return c.json(success({
-      items: items.results || [],
-      total: countResult?.total || 0,
+      items,
+      total,
       page,
       pageSize,
-      totalPages: Math.ceil((countResult?.total || 0) / pageSize),
+      totalPages: Math.ceil(total / pageSize),
     }));
   } catch (err) {
     console.error('Admin list feedback error:', err);
@@ -257,19 +233,7 @@ feedbackRoutes.get('/admin/stats', async (c) => {
   if (!auth.ok) return c.json(error('AUTH_ERROR', auth.message), auth.status);
 
   try {
-    const stats = await c.env.DB.prepare(`
-      SELECT
-        COUNT(*) as total,
-        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
-        SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing,
-        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) as resolved,
-        SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed,
-        SUM(CASE WHEN type = 'bug' THEN 1 ELSE 0 END) as bugs,
-        SUM(CASE WHEN type = 'suggestion' THEN 1 ELSE 0 END) as suggestions,
-        SUM(CASE WHEN priority = 'urgent' THEN 1 ELSE 0 END) as urgent,
-        SUM(CASE WHEN priority = 'high' THEN 1 ELSE 0 END) as high_priority
-      FROM user_feedback
-    `).first();
+    const stats = await getFeedbackStats(c.env.DB);
 
     return c.json(success(stats));
   } catch (err) {
@@ -286,14 +250,7 @@ feedbackRoutes.get('/admin/:id', async (c) => {
   const feedbackId = c.req.param('id');
 
   try {
-    const item = await c.env.DB.prepare(`
-      SELECT f.*, u.username, u.email as user_email,
-             a.username as admin_username
-      FROM user_feedback f
-      LEFT JOIN users u ON f.user_id = u.id
-      LEFT JOIN users a ON f.admin_user_id = a.id
-      WHERE f.id = ?
-    `).bind(feedbackId).first();
+    const item = await findAdminFeedbackDetail(c.env.DB, feedbackId);
 
     if (!item) return c.json(error('NOT_FOUND', '反馈不存在'), 404);
     return c.json(success(item));
@@ -311,19 +268,15 @@ feedbackRoutes.delete('/admin/:id', async (c) => {
   const feedbackId = c.req.param('id');
 
   try {
-    const item = await c.env.DB.prepare(
-      'SELECT id, user_id, title, status FROM user_feedback WHERE id = ?'
-    ).bind(feedbackId).first<{ id: string; user_id: string | null; title: string; status: string }>();
+    const item = await findAdminFeedbackBrief(c.env.DB, feedbackId);
 
     if (!item) return c.json(error('NOT_FOUND', '反馈不存在'), 404);
 
-    await c.env.DB.prepare('DELETE FROM user_feedback WHERE id = ?').bind(feedbackId).run();
+    await deleteFeedback(c.env.DB, feedbackId);
 
     // 反馈删除后，指向它的站内通知不能再留着，否则点击会跳到不存在的记录
     if (item.user_id) {
-      await c.env.DB.prepare(
-        'DELETE FROM notifications WHERE user_id = ? AND dedup_key LIKE ?'
-      ).bind(item.user_id, `feedback:${feedbackId}:%`).run();
+      await deleteFeedbackNotifications(c.env.DB, item.user_id, feedbackId);
     }
 
     await logUserAction(c.env, auth.user.userId, 'admin_delete_feedback', {
@@ -351,12 +304,7 @@ feedbackRoutes.put('/admin/:id', validateBody(schemas.feedback.update), async (c
   const { status, priority, adminReply, adminNotes, sendEmail } = body;
 
   try {
-    const item = await c.env.DB.prepare(`
-      SELECT f.*, u.username, u.email as user_email
-      FROM user_feedback f
-      LEFT JOIN users u ON f.user_id = u.id
-      WHERE f.id = ?
-    `).bind(feedbackId).first();
+    const item = await findFeedbackWithUser(c.env.DB, feedbackId);
 
     if (!item) return c.json(error('NOT_FOUND', '反馈不存在'), 404);
     const validationResult = feedbackSchema.safeParse(item);
@@ -370,27 +318,16 @@ feedbackRoutes.put('/admin/:id', validateBody(schemas.feedback.update), async (c
     const newStatus = (status || previousStatus) as string;
     const isResolved = newStatus === 'resolved' || newStatus === 'closed';
 
-    await c.env.DB.prepare(`
-      UPDATE user_feedback
-      SET
-        status = ?,
-        priority = COALESCE(?, priority),
-        admin_user_id = ?,
-        admin_reply = COALESCE(?, admin_reply),
-        admin_notes = COALESCE(?, admin_notes),
-        resolved_at = CASE WHEN ? IN ('resolved', 'closed') THEN ? ELSE resolved_at END,
-        updated_at = ?
-      WHERE id = ?
-    `).bind(
-      newStatus,
-      priority || null,
-      adminUser.userId,
-      adminReply || null,
-      adminNotes || null,
-      newStatus, isResolved ? now : null,
+    await updateFeedbackHandling(c.env.DB, {
+      feedbackId,
+      status: newStatus,
+      priority: priority || null,
+      adminUserId: adminUser.userId,
+      adminReply: adminReply || null,
+      adminNotes: adminNotes || null,
+      resolvedAt: isResolved ? now : null,
       now,
-      feedbackId
-    ).run();
+    });
 
     // 只有勾选发信且填写了回复才发送，避免把空回复发给用户
     let emailResult: { sent: boolean; error?: string } = { sent: false };
@@ -400,9 +337,7 @@ feedbackRoutes.put('/admin/:id', validateBody(schemas.feedback.update), async (c
         const parsedFeedback = parsedFeedbackResult.success ? parsedFeedbackResult.data : item;
         emailResult = await sendFeedbackReplyEmail(c.env, parsedFeedback as Parameters<typeof sendFeedbackReplyEmail>[1], adminReply as string, newStatus);
         if (emailResult.sent) {
-          await c.env.DB.prepare(
-            'UPDATE user_feedback SET email_sent = 1 WHERE id = ?'
-          ).bind(feedbackId).run();
+          await markFeedbackEmailSent(c.env.DB, feedbackId);
         }
       } catch (emailErr) {
         console.error('Send feedback reply email error:', emailErr);
@@ -417,6 +352,7 @@ feedbackRoutes.put('/admin/:id', validateBody(schemas.feedback.update), async (c
       try {
         const statusLabel = STATUS_LABELS[newStatus] || newStatus;
         await emitNotification(c.env.DB, {
+          env: c.env,
           userId: submitterUserId,
           type: 'feedback.reply',
           title: adminReply ? '你的反馈已收到回复' : `反馈状态已更新：${statusLabel}`,

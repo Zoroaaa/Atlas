@@ -240,10 +240,18 @@ export class ApiClient {
         }
 
         const errorData = await response.json().catch(() => ({}));
-        // 后端返回的 errorData.message 原样透传给用户（不翻译）
-        const errorMessage = errorData.message || errorData.error?.message || `HTTP error! status: ${response.status}`;
+        // 后端 onError 会回传 errorId；拼进用户可见文案，方便反馈时直接复制编号
+        const errorId: string | undefined = errorData?.error?.errorId;
+        // 后端返回的 message 原样透传给用户（不翻译）；5xx 缺文案时用中文兜底
+        const fallbackMessage = response.status >= 500
+          ? i18next.t('errors:serverError')
+          : i18next.t('errors:requestFailed');
+        const baseMessage = errorData.message || errorData.error?.message || fallbackMessage;
+        const errorMessage = errorId
+          ? `${baseMessage}（${i18next.t('errors:errorIdLabel')}: ${errorId}）`
+          : baseMessage;
         // 业务 code 必须透传：调用方要靠它把错误定位到具体字段（如 USERNAME_TAKEN → 用户名输入框）
-        throw new ApiError(errorMessage, response.status, errorData, errorData?.error?.code || errorData?.code);
+        throw new ApiError(errorMessage, response.status, errorData, errorData?.error?.code || errorData?.code, errorId);
 
       } catch (error) {
         lastError = error as Error;
@@ -291,13 +299,16 @@ export class ApiError extends Error {
   status: number;
   data: unknown;
   code?: string;
+  /** 后端错误编号，用于用户反馈与日志对照 */
+  errorId?: string;
 
-  constructor(message: string, status: number, data?: unknown, code?: string) {
+  constructor(message: string, status: number, data?: unknown, code?: string, errorId?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
     this.code = code;
+    this.errorId = errorId;
   }
 }
 

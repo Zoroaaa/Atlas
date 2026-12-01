@@ -575,6 +575,45 @@ export interface UserCommunityStatsAggregate {
   comments_count: number;
 }
 
+/** 标签重命名后同步替换帖子 tags JSON 中的名称，避免历史帖子失去标签 */
+export async function replacePostTagName(
+  db: D1Database,
+  opts: { oldTagJson: string; newTagJson: string; pattern: string; now: number }
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE community_posts SET tags = REPLACE(tags, ?, ?), updated_at = ? WHERE tags LIKE ? ESCAPE '\\'`
+    )
+    .bind(opts.oldTagJson, opts.newTagJson, opts.now, opts.pattern)
+    .run();
+}
+
+/** 删除帖子后清理指向它的通知，否则收件箱提醒点击后 404 */
+export async function deleteNotificationsForPost(db: D1Database, postId: string): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM notifications
+       WHERE type LIKE 'community.%'
+         AND json_valid(payload)
+         AND json_extract(payload, '$.postId') = ?`
+    )
+    .bind(postId)
+    .run();
+}
+
+/** 删除评论后清理该评论触发的通知（payload 里带 commentId） */
+export async function deleteNotificationsForComment(db: D1Database, commentId: string): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM notifications
+       WHERE type = 'community.comment'
+         AND json_valid(payload)
+         AND json_extract(payload, '$.commentId') = ?`
+    )
+    .bind(commentId)
+    .run();
+}
+
 /**
  * 读取时聚合用户统计，唯一事实来源是 community_posts / community_likes / community_comments。
  * 口径：帖子与收赞/收收藏只统计 status = 'active' 的帖子；评论数统计当前仍存在的评论。

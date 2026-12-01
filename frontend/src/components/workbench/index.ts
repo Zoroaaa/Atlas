@@ -4,6 +4,8 @@ export type { SegmentedOption } from './Toolbar';
 export { MediaCard } from './MediaCard';
 export { ResourceRow } from './ResourceRow';
 export { Pagination } from './Pagination';
+export { ResultPanelShell } from './ResultPanelShell';
+export type { ResultPanelPagination } from './ResultPanelShell';
 export { Notice, EmptyBlock, LoadingBlock } from './Feedback';
 export { Chip, CountBadge } from './Chip';
 export { LazyMount } from './LazyMount';

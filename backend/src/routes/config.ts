@@ -5,24 +5,42 @@
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Env, SystemConfig, EmailSendLog, ConfigChangeLog, ConfigGroup } from '@/types';
-import { success, error, generateId } from '@/utils';
+import { Env } from '@/types';
+import type { ConfigGroup, SystemConfig } from '@/types';
+import { success, error } from '@/utils';
 import { authMiddleware, checkIsAdmin, checkIsSuperAdmin } from '@/middleware/auth';
 import { ConfigService } from '@/services';
 import { getEmailProviderStatuses, sendEmailWithProvider, logEmailSend, type EmailProvider } from '@/services/email-sender';
 import { validateBody, schemas } from '@/validation';
+import {
+  listPublicConfigs,
+  listAllConfigs,
+  listConfigGroups,
+  listConfigsForExport,
+  findConfigByKey,
+  updateConfigFields,
+  insertConfig,
+  updateConfigValue,
+  deleteConfig,
+  insertConfigChangeLog,
+  countConfigChangeLogs,
+  listConfigChangeLogs,
+  countEmailSendLogs,
+  listEmailSendLogs,
+  countEmailQueue,
+  listEmailQueue,
+  insertAnalyticsEvent,
+} from '@/repositories/system-config-repository';
 
 export const configRoutes = new Hono<{ Bindings: Env }>();
 
 // /public 端点无需认证（首页未登录用户也要能拿到站点名/描述/功能开关）
 configRoutes.get('/public', async (c) => {
   try {
-    const configs = await c.env.DB.prepare(
-      `SELECT key, value, config_type FROM system_config WHERE is_public = 1 AND is_sensitive = 0`
-    ).all<SystemConfig>();
+    const configs = await listPublicConfigs(c.env.DB);
 
     const result: Record<string, unknown> = {};
-    for (const config of configs.results || []) {
+    for (const config of configs) {
       let parsedValue: unknown = config.value;
       if (config.config_type === 'boolean') {
         parsedValue = config.value === '1' || config.value === 'true';
@@ -189,26 +207,18 @@ async function logConfigChange(
   userAgent: string | null
 ): Promise<void> {
   try {
-    const logId = generateId();
-    await env.DB.prepare(`
-      INSERT INTO config_change_logs (
-        id, config_key, old_value, new_value, change_type, 
-        changed_by, changed_by_username, change_reason, 
-        ip_address, user_agent, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      logId,
+    await insertConfigChangeLog(env.DB, {
       configKey,
-      oldValue ?? null,
+      oldValue: oldValue ?? null,
       newValue,
       changeType,
-      userId ?? null,
-      username ?? null,
-      reason ?? null,
-      ipAddress ?? null,
-      userAgent ?? null,
-      Date.now()
-    ).run();
+      changedBy: userId ?? null,
+      changedByUsername: username ?? null,
+      changeReason: reason ?? null,
+      ipAddress: ipAddress ?? null,
+      userAgent: userAgent ?? null,
+      createdAt: Date.now(),
+    });
   } catch (err) {
     console.error('Log config change error:', String(err), JSON.stringify(err));
   }
@@ -307,11 +317,9 @@ configRoutes.get('/all', async (c) => {
   }
 
   try {
-    const configs = await c.env.DB.prepare(
-      'SELECT * FROM system_config ORDER BY config_group, display_order, key'
-    ).all<SystemConfig>();
+    const configs = await listAllConfigs(c.env.DB);
 
-    return c.json(success(configs.results || []));
+    return c.json(success(configs));
   } catch (err) {
     console.error('Get all config error:', err);
     return c.json(error('SERVER_ERROR', '获取配置失败'), 500);
@@ -325,17 +333,12 @@ configRoutes.get('/groups', async (c) => {
   }
 
   try {
-    const configs = await c.env.DB.prepare(
-      'SELECT * FROM system_config ORDER BY config_group, display_order, key'
-    ).all<SystemConfig>();
-
-    const groups = await c.env.DB.prepare(
-      'SELECT * FROM config_groups ORDER BY display_order'
-    ).all<ConfigGroup>();
+    const configs = await listAllConfigs(c.env.DB);
+    const groups = await listConfigGroups(c.env.DB);
 
     const groupedConfigs: Record<string, { info: ConfigGroup | null; configs: SystemConfig[] }> = {};
 
-    for (const config of configs.results || []) {
+    for (const config of configs) {
       const group = config.config_group || 'other';
       if (!groupedConfigs[group]) {
         groupedConfigs[group] = { info: null, configs: [] };
@@ -343,13 +346,13 @@ configRoutes.get('/groups', async (c) => {
       groupedConfigs[group].configs.push(config);
     }
 
-    for (const group of groups.results || []) {
+    for (const group of groups) {
       if (groupedConfigs[group.name]) {
         groupedConfigs[group.name].info = group;
       }
     }
 
-    return c.json(success({ groups: groups.results || [], groupedConfigs }));
+    return c.json(success({ groups, groupedConfigs }));
   } catch (err) {
     console.error('Get config groups error:', err);
     return c.json(error('SERVER_ERROR', '获取配置分组失败'), 500);
@@ -369,33 +372,13 @@ configRoutes.get('/logs', async (c) => {
   const changeType = c.req.query('type');
 
   try {
-    let whereClause = 'WHERE 1=1';
-    const params: (string | number)[] = [];
-
-    if (configKey) {
-      whereClause += ' AND config_key = ?';
-      params.push(configKey);
-    }
-
-    if (changeType) {
-      whereClause += ' AND change_type = ?';
-      params.push(changeType);
-    }
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM config_change_logs ${whereClause}`
-    ).bind(...params).first<{ total: number }>();
-
-    const logs = await c.env.DB.prepare(`
-      SELECT * FROM config_change_logs 
-      ${whereClause}
-      ORDER BY created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, pageSize, (page - 1) * pageSize).all<ConfigChangeLog>();
+    const filters = { key: configKey ?? undefined, changeType: changeType ?? undefined };
+    const total = await countConfigChangeLogs(c.env.DB, filters);
+    const logs = await listConfigChangeLogs(c.env.DB, filters, pageSize, (page - 1) * pageSize);
 
     return c.json(success({
-      logs: logs.results || [],
-      total: countResult?.total || 0,
+      logs,
+      total,
       page,
       pageSize,
     }));
@@ -413,16 +396,14 @@ configRoutes.get('/export', async (c) => {
   }
 
   try {
-    const configs = await c.env.DB.prepare(
-      'SELECT key, value, description, config_type, config_group, is_public, is_sensitive FROM system_config ORDER BY config_group, key'
-    ).all<SystemConfig>();
+    const configs = await listConfigsForExport(c.env.DB);
 
     const exportData = {
       version: '2.0.0',
       exportedAt: new Date().toISOString(),
       exportedBy: user.username,
       // 敏感配置导出时打码；导入侧遇到 ****** 会跳过，避免把掩码写回数据库
-      configs: (configs.results || []).map(c => ({
+      configs: configs.map(c => ({
         key: c.key,
         value: c.is_sensitive ? '******' : c.value,
         description: c.description,
@@ -453,40 +434,17 @@ configRoutes.get('/email/logs', async (c) => {
   const provider = c.req.query('provider');
 
   try {
-    let whereClause = 'WHERE 1=1';
-    const params: (string | number)[] = [];
-
-    if (emailType) {
-      whereClause += ' AND email_type = ?';
-      params.push(emailType);
-    }
-
-    if (status) {
-      whereClause += ' AND send_status = ?';
-      params.push(status);
-    }
-
-    if (provider) {
-      whereClause += ' AND provider = ?';
-      params.push(provider);
-    }
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM email_send_logs ${whereClause}`
-    ).bind(...params).first<{ total: number }>();
-
-    const logs = await c.env.DB.prepare(`
-      SELECT l.*, u.username
-      FROM email_send_logs l
-      LEFT JOIN users u ON l.user_id = u.id
-      ${whereClause}
-      ORDER BY l.created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, pageSize, (page - 1) * pageSize).all<EmailSendLog & { username: string | null }>();
+    const filters = {
+      emailType: emailType ?? undefined,
+      status: status ?? undefined,
+      provider: provider ?? undefined,
+    };
+    const total = await countEmailSendLogs(c.env.DB, filters);
+    const logs = await listEmailSendLogs(c.env.DB, filters, pageSize, (page - 1) * pageSize);
 
     return c.json(success({
-      logs: logs.results || [],
-      total: countResult?.total || 0,
+      logs,
+      total,
       page,
       pageSize,
     }));
@@ -507,43 +465,13 @@ configRoutes.get('/email/queue', async (c) => {
   const type = c.req.query('type');
 
   try {
-    let whereClause = 'WHERE 1=1';
-    const params: (string | number)[] = [];
-
-    if (status) {
-      whereClause += ' AND q.status = ?';
-      params.push(status);
-    }
-    if (type) {
-      whereClause += ' AND q.type = ?';
-      params.push(type);
-    }
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM email_queue q ${whereClause}`
-    ).bind(...params).first<{ total: number }>();
-
-    // 队列项的 last_error：skipped 直接给原因，否则取该用户最近一次失败的发送日志
-    const rows = await c.env.DB.prepare(`
-      SELECT q.*, u.username, u.email AS user_email,
-        CASE
-          WHEN q.status = 'skipped' THEN '邮箱未验证或通知偏好已关闭'
-          ELSE (
-            SELECT l.error FROM email_log l
-            WHERE l.user_id = q.user_id AND l.status = 'failed'
-            ORDER BY l.sent_at DESC LIMIT 1
-          )
-        END AS last_error
-      FROM email_queue q
-      LEFT JOIN users u ON q.user_id = u.id
-      ${whereClause}
-      ORDER BY q.created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, pageSize, (page - 1) * pageSize).all();
+    const filters = { status: status ?? undefined, type: type ?? undefined };
+    const total = await countEmailQueue(c.env.DB, filters);
+    const items = await listEmailQueue(c.env.DB, filters, pageSize, (page - 1) * pageSize);
 
     return c.json(success({
-      items: rows.results || [],
-      total: countResult?.total || 0,
+      items,
+      total,
       page,
       pageSize,
     }));
@@ -681,9 +609,7 @@ configRoutes.post('/import', validateBody(schemas.config.importConfig), async (c
       }
 
       try {
-        const existing = await c.env.DB.prepare(
-          'SELECT * FROM system_config WHERE key = ?'
-        ).bind(key).first<SystemConfig>();
+        const existing = await findConfigByKey(c.env.DB, key);
 
         if (existing && !overwrite) {
           results.push({ key, success: false, action: 'skipped', error: '配置已存在' });
@@ -691,16 +617,14 @@ configRoutes.post('/import', validateBody(schemas.config.importConfig), async (c
         }
 
         if (existing) {
-          await c.env.DB.prepare(`
-            UPDATE system_config 
-            SET value = ?, description = COALESCE(?, description),
-                config_type = COALESCE(?, config_type),
-                config_group = COALESCE(?, config_group),
-                is_public = COALESCE(?, is_public),
-                is_sensitive = COALESCE(?, is_sensitive),
-                updated_at = ?
-            WHERE key = ?
-          `).bind(value, description, configType, configGroup, isPublic ? 1 : 0, isSensitive ? 1 : 0, now, key).run();
+          await updateConfigFields(c.env.DB, key, {
+            value,
+            description,
+            configType,
+            configGroup,
+            isPublic: isPublic ? 1 : 0,
+            isSensitive: isSensitive ? 1 : 0,
+          }, now);
 
           await logConfigChange(
             c.env, key, existing.value, value, 'update',
@@ -709,10 +633,14 @@ configRoutes.post('/import', validateBody(schemas.config.importConfig), async (c
 
           results.push({ key, success: true, action: 'updated' });
         } else {
-          await c.env.DB.prepare(`
-            INSERT INTO system_config (key, value, description, config_type, config_group, is_public, is_sensitive, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `).bind(key, value, description || null, configType || 'string', configGroup || 'other', isPublic ? 1 : 0, isSensitive ? 1 : 0, now, now).run();
+          await insertConfig(c.env.DB, key, {
+            value,
+            description,
+            configType: configType || 'string',
+            configGroup: configGroup || 'other',
+            isPublic,
+            isSensitive,
+          }, now);
 
           await logConfigChange(
             c.env, key, null, value, 'create',
@@ -750,22 +678,16 @@ configRoutes.post('/analytics/events', validateBody(schemas.config.recordAnalyti
     const body = c.get('validatedBody') as z.infer<typeof schemas.config.recordAnalyticsEvent>;
     const { sessionId, eventType, eventData, referer } = body;
 
-    const id = generateId();
-    await c.env.DB.prepare(`
-      INSERT INTO analytics_events (
-        id, user_id, session_id, event_type, event_data, ip_address, user_agent, referer, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      id,
-      user.userId,
-      sessionId || null,
+    const id = await insertAnalyticsEvent(c.env.DB, {
+      userId: user.userId,
+      sessionId: sessionId || null,
       eventType,
-      JSON.stringify(eventData || {}),
-      c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null,
-      c.req.header('User-Agent') || null,
-      referer || c.req.header('Referer') || null,
-      Date.now()
-    ).run();
+      eventData: JSON.stringify(eventData || {}),
+      ipAddress: c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null,
+      userAgent: c.req.header('User-Agent') || null,
+      referer: referer || c.req.header('Referer') || null,
+      createdAt: Date.now(),
+    });
 
     return c.json(success({ id }, '事件已记录'));
   } catch (err) {
@@ -794,9 +716,7 @@ configRoutes.put('/batch', validateBody(schemas.config.batchUpdateConfig), async
       const { key, value } = config;
 
       try {
-        const existing = await c.env.DB.prepare(
-          'SELECT * FROM system_config WHERE key = ?'
-        ).bind(key).first<SystemConfig>();
+        const existing = await findConfigByKey(c.env.DB, key);
 
         const validation = validateConfigValue(
           value, 
@@ -811,11 +731,7 @@ configRoutes.put('/batch', validateBody(schemas.config.batchUpdateConfig), async
         }
 
         if (existing) {
-          await c.env.DB.prepare(`
-            UPDATE system_config 
-            SET value = ?, updated_at = ?
-            WHERE key = ?
-          `).bind(value, now, key).run();
+          await updateConfigValue(c.env.DB, key, value, now);
 
           await logConfigChange(
             c.env, key, existing.value, value, 'update',
@@ -858,19 +774,13 @@ configRoutes.post('/reset/:key', async (c) => {
   }
 
   try {
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM system_config WHERE key = ?'
-    ).bind(key).first<SystemConfig>();
+    const existing = await findConfigByKey(c.env.DB, key);
 
     const now = Date.now();
     const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null;
     const userAgent = c.req.header('User-Agent') || null;
 
-    await c.env.DB.prepare(`
-      UPDATE system_config 
-      SET value = ?, updated_at = ?
-      WHERE key = ?
-    `).bind(defaultValue.value, now, key).run();
+    await updateConfigValue(c.env.DB, key, defaultValue.value, now);
 
     await logConfigChange(
       c.env, key, existing?.value || null, defaultValue.value, 'reset',
@@ -890,9 +800,7 @@ configRoutes.get('/:key', async (c) => {
   const key = c.req.param('key');
 
   try {
-    const config = await c.env.DB.prepare(
-      'SELECT * FROM system_config WHERE key = ?'
-    ).bind(key).first<SystemConfig>();
+    const config = await findConfigByKey(c.env.DB, key);
 
     if (!config) {
       return c.json(error('NOT_FOUND', '配置项不存在'), 404);
@@ -922,9 +830,7 @@ configRoutes.put('/:key', validateBody(schemas.config.updateConfig), async (c) =
   try {
     const body = c.get('validatedBody') as z.infer<typeof schemas.config.updateConfig>;
     const { value, description, configType, configGroup, isPublic, isSensitive, changeReason } = body;
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM system_config WHERE key = ?'
-    ).bind(key).first<SystemConfig>();
+    const existing = await findConfigByKey(c.env.DB, key);
 
     const configTypeToUse = configType || existing?.config_type || 'string';
     const validationRules = existing?.validation_rules || DEFAULT_CONFIG_VALUES[key]?.validationRules || null;
@@ -940,26 +846,28 @@ configRoutes.put('/:key', validateBody(schemas.config.updateConfig), async (c) =
     const userAgent = c.req.header('User-Agent') || null;
 
     if (existing) {
-      await c.env.DB.prepare(`
-        UPDATE system_config 
-        SET value = ?, description = COALESCE(?, description), 
-            config_type = COALESCE(?, config_type), 
-            config_group = COALESCE(?, config_group),
-            is_public = COALESCE(?, is_public),
-            is_sensitive = COALESCE(?, is_sensitive),
-            updated_at = ?
-        WHERE key = ?
-      `).bind(value, description ?? null, configType ?? null, configGroup ?? null, isPublic === undefined || isPublic === null ? null : (isPublic ? 1 : 0), isSensitive === undefined || isSensitive === null ? null : (isSensitive ? 1 : 0), now, key).run();
+      await updateConfigFields(c.env.DB, key, {
+        value,
+        description: description ?? null,
+        configType: configType ?? null,
+        configGroup: configGroup ?? null,
+        isPublic: isPublic === undefined || isPublic === null ? null : (isPublic ? 1 : 0),
+        isSensitive: isSensitive === undefined || isSensitive === null ? null : (isSensitive ? 1 : 0),
+      }, now);
 
       await logConfigChange(
         c.env, key, existing.value, value, 'update',
         user.userId, user.username, changeReason ?? null, ipAddress, userAgent
       );
     } else {
-      await c.env.DB.prepare(`
-        INSERT INTO system_config (key, value, description, config_type, config_group, is_public, is_sensitive, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(key, value, description || null, configTypeToUse, configGroup || 'other', isPublic ? 1 : 0, isSensitive ? 1 : 0, now, now).run();
+      await insertConfig(c.env.DB, key, {
+        value,
+        description: description || null,
+        configType: configTypeToUse,
+        configGroup: configGroup || 'other',
+        isPublic: isPublic ? 1 : 0,
+        isSensitive: isSensitive ? 1 : 0,
+      }, now);
 
       await logConfigChange(
         c.env, key, null, value, 'create',
@@ -986,9 +894,7 @@ configRoutes.delete('/:key', async (c) => {
   const key = c.req.param('key');
 
   try {
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM system_config WHERE key = ?'
-    ).bind(key).first<SystemConfig>();
+    const existing = await findConfigByKey(c.env.DB, key);
 
     if (!existing) {
       return c.json(error('NOT_FOUND', '配置项不存在'), 404);
@@ -1002,7 +908,7 @@ configRoutes.delete('/:key', async (c) => {
       user.userId, user.username, '删除配置', ipAddress, userAgent
     );
 
-    await c.env.DB.prepare('DELETE FROM system_config WHERE key = ?').bind(key).run();
+    await deleteConfig(c.env.DB, key);
 
     ConfigService.clearCache();
 

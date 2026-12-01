@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -28,6 +28,16 @@ const sizeStyles = {
 
 const CLOSE_THRESHOLD = 120;
 
+// 可聚焦元素：用于 Tab 循环焦点陷阱，保证键盘焦点不逃出弹窗
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   onClose,
@@ -44,6 +54,10 @@ export const Modal: React.FC<ModalProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const dragStart = useRef<{ y: number; time: number } | null>(null);
   const dragYRef = useRef(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  // 打开前的焦点元素：关闭后归还，避免键盘用户被丢回页面顶部
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -65,10 +79,49 @@ export const Modal: React.FC<ModalProps> = ({
     return registerBackHandler(onClose);
   }, [isOpen, onClose]);
 
+  // 打开时记录并转移焦点；关闭时归还给触发元素
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = requestAnimationFrame(() => panelRef.current?.focus());
+    return () => {
+      cancelAnimationFrame(raf);
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (focusables.length === 0) {
+        // 没有可聚焦子元素时把焦点锁在面板本身，避免 Tab 跳出弹窗
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || active === panel) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -123,8 +176,14 @@ export const Modal: React.FC<ModalProps> = ({
         style={{ opacity: backdropOpacity }}
       />
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : t('dialogLabel')}
+        tabIndex={-1}
         className={clsx(
-          'relative w-full bg-white dark:bg-surface-800 rounded-t-2xl sm:rounded-xl shadow-soft-lg',
+          'relative w-full bg-white dark:bg-surface-800 rounded-t-2xl sm:rounded-xl shadow-soft-lg focus:outline-none',
           // 底部弹层：给全面屏手势条留出安全区，避免底部按钮被压住
           'pb-[env(safe-area-inset-bottom)] sm:pb-0',
           'animate-scale-in max-h-[90vh] flex flex-col',
@@ -147,7 +206,7 @@ export const Modal: React.FC<ModalProps> = ({
         {(title || showCloseButton) && (
           <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-surface-200 dark:border-surface-700 shrink-0">
             {title && (
-              <h2 className="min-w-0 text-lg font-semibold text-surface-900 dark:text-surface-100">
+              <h2 id={titleId} className="min-w-0 text-lg font-semibold text-surface-900 dark:text-surface-100">
                 {title}
               </h2>
             )}

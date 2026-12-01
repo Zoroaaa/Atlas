@@ -42,6 +42,10 @@ jobs:
       - name: Lint
         run: npm run lint --workspace=backend
 
+      # 部署前跑单测：搜索缓存、失败语义等核心逻辑回归失败时阻断发布
+      - name: Backend Tests
+        run: npm run test --workspace=backend
+
       # Worker 现在同时托管前端静态资源，部署前必须先生成 frontend/dist
       - name: Build Frontend (Static Assets)
         run: npm run build --workspace=frontend

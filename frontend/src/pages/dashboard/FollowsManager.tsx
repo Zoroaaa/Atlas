@@ -6,10 +6,113 @@ import { Bell, BellOff, ExternalLink, Search, Trash2, UserCheck, UserPlus } from
 import { Button, Card, Checkbox, EmptyState, Input, Loading, ProxyImage } from '@/components/ui';
 import { Chip } from '@/components/workbench';
 import { useToast } from '@/hooks/useNotification';
-import { useFollows, useFollowActions, followKeys } from '@/hooks';
+import {
+  useFollows, useFollowActions, followKeys,
+  useContentSubscriptions, useContentSubscriptionActions,
+} from '@/hooks';
 import { followApi } from '@/services/api';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { formatRelativeTime } from '@/utils/relativeTime';
+import type { ContentSubscriptionKind } from '@/types';
+
+const SUBSCRIPTION_KINDS: ContentSubscriptionKind[] = ['keyword', 'series', 'publisher'];
+
+/** 关键词 / 系列 / 制作商订阅：本地库出现新内容时提醒 */
+const SubscriptionManager: React.FC = () => {
+  const { t, i18n } = useTranslation(['follow']);
+  const { data } = useContentSubscriptions();
+  const { add, setNotify, remove } = useContentSubscriptionActions();
+  const [kind, setKind] = useState<ContentSubscriptionKind>('keyword');
+  const [value, setValue] = useState('');
+
+  const subscriptions = data?.subscriptions ?? [];
+  const limit = data?.limit ?? 50;
+
+  const handleAdd = () => {
+    const next = value.trim();
+    if (!next) return;
+    add.mutate({ kind, value: next, label: next }, { onSuccess: () => setValue('') });
+  };
+
+  return (
+    <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
+      <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('follow:subs.title')}</h3>
+      <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">{t('follow:subs.desc')}</p>
+
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value as ContentSubscriptionKind)}
+          aria-label={t('follow:subs.kindLabel')}
+          className="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm text-surface-900 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-100"
+        >
+          {SUBSCRIPTION_KINDS.map((item) => (
+            <option key={item} value={item}>{t(`follow:subs.kinds.${item}`)}</option>
+          ))}
+        </select>
+        <div className="flex-1">
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
+            placeholder={t('follow:subs.placeholder')}
+            leftIcon={<Search className="w-5 h-5" />}
+            fullWidth
+          />
+        </div>
+        <Button
+          onClick={handleAdd}
+          isLoading={add.isPending}
+          disabled={!value.trim() || subscriptions.length >= limit}
+        >
+          {t('follow:subs.add')}
+        </Button>
+      </div>
+
+      {subscriptions.length === 0 ? (
+        <p className="mt-3 text-xs text-surface-500">{t('follow:subs.empty')}</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-surface-100 dark:divide-surface-800">
+          {subscriptions.map((item) => (
+            <li key={item.id} className="flex items-center gap-3 py-3">
+              <Chip tone="neutral" size="xs">{t(`follow:subs.kinds.${item.kind}`)}</Chip>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-surface-900 dark:text-surface-100">{item.label}</p>
+                <p className="mt-0.5 text-xs text-surface-500">
+                  {item.lastCheckedAt
+                    ? t('follow:subs.lastChecked', { time: formatRelativeTime(item.lastCheckedAt, i18n.language) })
+                    : t('follow:subs.neverChecked')}
+                  {!item.notifyInApp ? ` · ${t('follow:mgr.muted')}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotify.mutate({ id: item.id, notifyInApp: !item.notifyInApp })}
+                className="rounded-lg p-2 text-surface-400 transition-colors hover:bg-surface-100 dark:hover:bg-surface-800"
+                title={item.notifyInApp ? t('follow:notifyOn') : t('follow:notifyOff')}
+                aria-label={item.notifyInApp ? t('follow:notifyOn') : t('follow:notifyOff')}
+              >
+                {item.notifyInApp ? <Bell className="h-4 w-4 text-primary-500" /> : <BellOff className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => remove.mutate(item.id)}
+                className="rounded-lg p-2 text-surface-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20"
+                title={t('follow:subs.remove')}
+                aria-label={t('follow:subs.remove')}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {subscriptions.length >= limit ? (
+        <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{t('follow:subs.limitReached')}</p>
+      ) : null}
+    </Card>
+  );
+};
 
 /** 控制台 · 关注管理：搜索、添加、逐个或批量取消关注 / 静音 */
 export const FollowsManager: React.FC = () => {
@@ -117,6 +220,8 @@ export const FollowsManager: React.FC = () => {
           <p className="mt-2 text-xs text-surface-500">{t('follow:mgr.addHint')}</p>
         )}
       </Card>
+
+      <SubscriptionManager />
 
       {follows.length > 0 ? (
         <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">

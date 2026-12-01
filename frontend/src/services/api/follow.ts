@@ -7,6 +7,9 @@ import type {
   FollowEntityType,
   NotificationInboxData,
   NotificationPreferencesData,
+  ContentSubscriptionsData,
+  ContentSubscriptionKind,
+  ContentSubscription,
 } from '@/types';
 
 interface Envelope<T> {
@@ -53,6 +56,31 @@ export const followApi = {
   markViewed: async () => {
     await apiClient.post('/follows/viewed', {});
   },
+
+  listSubscriptions: async (): Promise<ContentSubscriptionsData> => {
+    const res = await apiClient.get<Envelope<ContentSubscriptionsData>>('/follows/subscriptions');
+    return res.data;
+  },
+
+  addSubscription: async (body: {
+    kind: ContentSubscriptionKind;
+    value: string;
+    label?: string;
+  }): Promise<{ subscription: ContentSubscription; alreadySubscribed?: boolean }> => {
+    const res = await apiClient.post<Envelope<{ subscription: ContentSubscription; alreadySubscribed?: boolean }>>(
+      '/follows/subscriptions',
+      body
+    );
+    return res.data;
+  },
+
+  setSubscriptionNotify: async (id: string, notifyInApp: boolean) => {
+    await apiClient.patch(`/follows/subscriptions/${encodeURIComponent(id)}`, { notifyInApp });
+  },
+
+  removeSubscription: async (id: string) => {
+    await apiClient.delete(`/follows/subscriptions/${encodeURIComponent(id)}`);
+  },
 };
 
 export const notificationApi = {
@@ -88,7 +116,7 @@ export const notificationApi = {
     return res.data;
   },
 
-  setPreference: async (type: string, patch: { inApp?: boolean; email?: boolean }): Promise<NotificationPreferencesData> => {
+  setPreference: async (type: string, patch: { inApp?: boolean; email?: boolean; push?: boolean }): Promise<NotificationPreferencesData> => {
     const res = await apiClient.put<Envelope<NotificationPreferencesData>>('/notifications/preferences', { type, ...patch });
     return res.data;
   },
@@ -96,6 +124,23 @@ export const notificationApi = {
   setSettings: async (emailHideDetails: boolean): Promise<NotificationPreferencesData> => {
     const res = await apiClient.put<Envelope<NotificationPreferencesData>>('/notifications/settings', { emailHideDetails });
     return res.data;
+  },
+
+  /** 推送配置：未配置 VAPID 时 enabled=false */
+  pushKey: async (): Promise<{ enabled: boolean; publicKey?: string }> => {
+    const res = await apiClient.get<Envelope<{ enabled: boolean; publicKey?: string }>>('/notifications/push/key');
+    return res.data;
+  },
+
+  pushSubscribe: async (subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+  }): Promise<void> => {
+    await apiClient.post('/notifications/push/subscribe', subscription);
+  },
+
+  pushUnsubscribe: async (): Promise<void> => {
+    await apiClient.delete('/notifications/push/subscribe');
   },
 
   sendTestEmail: async (): Promise<void> => {

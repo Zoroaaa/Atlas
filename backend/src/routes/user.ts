@@ -6,7 +6,7 @@
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Env, UserFavorite, UserSearchHistory } from '@/types';
+import { Env, UserFavorite } from '@/types';
 import { success, error, generateId, logUserAction } from '@/utils';
 import { authMiddleware, checkIsAdmin } from '@/middleware/auth';
 import { userActivitySchema } from '@/utils/validators';
@@ -18,7 +18,33 @@ import {
   upsertUserSourceConfig,
 } from '@/repositories/user-source-config-repository';
 import { bumpUserSourceRevision, findVisibleSourceById } from '@/repositories/search-source-repository';
-import { existsUsernameExcluding, updateUsername } from '@/repositories/user-repository';
+import { existsUsernameExcluding, updateUserSettings, updateUsername } from '@/repositories/user-repository';
+import {
+  countFavorites,
+  deleteFavorite,
+  findFavoriteById,
+  findFavoriteByUrl,
+  getFavoriteSyncState,
+  insertFavorite,
+  listAllFavorites,
+  listFavoriteIndex,
+  listFavoritesPaged,
+  trimFavoritesToLimit,
+  updateFavoriteStatus,
+} from '@/repositories/favorite-repository';
+import {
+  batchDeleteHistory,
+  clearSearchHistory,
+  deleteHistoryById,
+  findHistoryById,
+  getSearchHistorySyncState,
+  listHistoryPaged,
+  listRecentHistory,
+  queryHistoryStats,
+  queryUserSearchStats,
+  updateHistoryFields,
+} from '@/repositories/search-history-repository';
+import { listUserActionsPaged, queryActivityStats } from '@/repositories/user-activity-repository';
 
 const R = VALIDATION_RULES;
 
@@ -33,9 +59,7 @@ userRoutes.put('/settings', validateBody(schemas.user.updateSettings), async (c)
     const body = c.get('validatedBody') as z.infer<typeof schemas.user.updateSettings>;
     const { settings } = body;
 
-    await c.env.DB.prepare(
-      'UPDATE users SET settings = ?, updated_at = ? WHERE id = ?'
-    ).bind(JSON.stringify(settings), Date.now(), user.userId).run();
+    await updateUserSettings(c.env.DB, user.userId, JSON.stringify(settings), Date.now());
 
     await logUserAction(c.env, user.userId, 'update_settings', { settings }, c);
 
@@ -80,9 +104,6 @@ userRoutes.put('/profile', validateBody(schemas.user.updateProfile), async (c) =
   }
 });
 
-// LIKE 通配符转义（配合 ESCAPE '\\'）
-const escapeLike = (v: string) => v.replace(/[\\%_]/g, (m) => '\\' + m);
-
 const mapFavorite = (f: UserFavorite) => ({
   id: f.id,
   userId: f.user_id,
@@ -109,19 +130,15 @@ userRoutes.get('/sync-state', async (c) => {
 
   try {
     const [fav, hist, unread] = await Promise.all([
-      c.env.DB.prepare(
-        'SELECT COUNT(*) AS count, COALESCE(MAX(updated_at), 0) AS updated_at FROM user_favorites WHERE user_id = ?'
-      ).bind(user.userId).first<{ count: number; updated_at: number }>(),
-      c.env.DB.prepare(
-        'SELECT COUNT(*) AS count, COALESCE(MAX(created_at), 0) AS updated_at FROM user_search_history WHERE user_id = ?'
-      ).bind(user.userId).first<{ count: number; updated_at: number }>(),
+      getFavoriteSyncState(c.env.DB, user.userId),
+      getSearchHistorySyncState(c.env.DB, user.userId),
       getUnreadCount(c.env.DB, user.userId),
     ]);
 
     return c.json(success({
       notifications: { unread },
-      favorites: { count: fav?.count ?? 0, updatedAt: fav?.updated_at ?? 0 },
-      history: { count: hist?.count ?? 0, updatedAt: hist?.updated_at ?? 0 },
+      favorites: { count: fav.count, updatedAt: fav.updated_at },
+      history: { count: hist.count, updatedAt: hist.updated_at },
     }));
   } catch (err) {
     console.error('Get sync state error:', err);
@@ -134,11 +151,8 @@ userRoutes.get('/favorites/index', async (c) => {
   const user = c.get('user');
 
   try {
-    const rows = await c.env.DB.prepare(
-      'SELECT id, url, code FROM user_favorites WHERE user_id = ? ORDER BY created_at DESC'
-    ).bind(user.userId).all<{ id: string; url: string; code: string | null }>();
-
-    return c.json(success({ items: rows.results || [] }));
+    const items = await listFavoriteIndex(c.env.DB, user.userId);
+    return c.json(success({ items }));
   } catch (err) {
     console.error('Get favorites index error:', err);
     return c.json(error('SERVER_ERROR', '获取收藏失败'), 500);
@@ -160,34 +174,29 @@ userRoutes.get('/favorites', async (c) => {
 
       // 可选：标题搜索 + 排序（控制台收藏页使用）
       const q = (c.req.query('q') || '').trim();
-      const sortKey = c.req.query('sort') === 'title' ? 'title COLLATE NOCASE' : 'created_at';
+      const sortKey = c.req.query('sort') === 'title' ? 'title' : 'created_at';
       const sortDir = c.req.query('order') === 'asc' ? 'ASC' : 'DESC';
-      const where = q ? "user_id = ? AND title LIKE ? ESCAPE '\\'" : 'user_id = ?';
-      const whereArgs: unknown[] = q ? [user.userId, `%${escapeLike(q)}%`] : [user.userId];
 
-      const [rows, totalRow] = await Promise.all([
-        c.env.DB.prepare(
-          `SELECT * FROM user_favorites WHERE ${where} ORDER BY ${sortKey} ${sortDir}, id ${sortDir} LIMIT ? OFFSET ?`
-        ).bind(...whereArgs, pageSize, (page - 1) * pageSize).all<UserFavorite>(),
-        c.env.DB.prepare(
-          `SELECT COUNT(*) as count FROM user_favorites WHERE ${where}`
-        ).bind(...whereArgs).first<{ count: number }>(),
-      ]);
+      const { rows, total } = await listFavoritesPaged(c.env.DB, user.userId, {
+        q,
+        sortKey,
+        sortDir,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
 
       return c.json(success({
-        favorites: (rows.results || []).map(mapFavorite),
-        total: totalRow?.count ?? 0,
+        favorites: rows.map(mapFavorite),
+        total,
         page,
         pageSize,
       }));
     }
 
-    const favorites = await c.env.DB.prepare(
-      'SELECT * FROM user_favorites WHERE user_id = ? ORDER BY created_at DESC'
-    ).bind(user.userId).all<UserFavorite>();
+    const favorites = await listAllFavorites(c.env.DB, user.userId);
 
     return c.json(success({
-      favorites: (favorites.results || []).map(mapFavorite),
+      favorites: favorites.map(mapFavorite),
     }));
   } catch (err) {
     console.error('Get favorites error:', err);
@@ -217,59 +226,47 @@ userRoutes.post('/favorites', validateBody(schemas.user.addFavorite), async (c) 
       return c.json(error('USE_FOLLOW', '女优收藏已改为关注，请使用"关注"'), 400);
     }
 
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM user_favorites WHERE user_id = ? AND url = ?'
-    ).bind(user.userId, url).first<UserFavorite>();
+    const existing = await findFavoriteByUrl(c.env.DB, user.userId, url);
 
     if (existing) {
       return c.json(success(mapFavorite(existing), '已收藏该链接'));
     }
 
     const maxFavorites = R.FAVORITES.MAX_COUNT;
-    
-    const count = await c.env.DB.prepare(
-      'SELECT COUNT(*) as count FROM user_favorites WHERE user_id = ?'
-    ).bind(user.userId).first<{ count: number }>();
 
-    if (count && count.count >= maxFavorites) {
+    const count = await countFavorites(c.env.DB, user.userId);
+
+    if (count >= maxFavorites) {
       return c.json(error('VALIDATION_ERROR', `最多只能收藏${maxFavorites}个搜索源`), 400);
     }
 
     const favoriteId = generateId();
     const now = Date.now();
 
-    await c.env.DB.prepare(`
-      INSERT INTO user_favorites (id, user_id, title, subtitle, url, icon, keyword, code, cover, actors, duration, tags, release_date, publisher, magnet_link, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      favoriteId,
-      user.userId,
+    await insertFavorite(c.env.DB, {
+      id: favoriteId,
+      userId: user.userId,
       title,
-      subtitle || null,
+      subtitle: subtitle || null,
       url,
-      icon || null,
-      keyword || null,
-      code || null,
-      cover || null,
-      actors || null,
-      duration || null,
-      tags || null,
-      releaseDate || null,
-      publisher || null,
-      magnetLink || null,
-      status || 'want',
+      icon: icon || null,
+      keyword: keyword || null,
+      code: code || null,
+      cover: cover || null,
+      actors: actors || null,
+      duration: duration || null,
+      tags: tags || null,
+      releaseDate: releaseDate || null,
+      publisher: publisher || null,
+      magnetLink: magnetLink || null,
+      status: status || 'want',
       now,
-      now
-    ).run();
+    });
 
     await logUserAction(c.env, user.userId, 'add_favorite', { title, url }, c);
 
     // 并发插入可能突破上限，插入后兜底裁剪到最近的 N 条
-    await c.env.DB.prepare(
-      `DELETE FROM user_favorites WHERE user_id = ? AND id NOT IN (
-         SELECT id FROM user_favorites WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
-       )`
-    ).bind(user.userId, user.userId, maxFavorites).run();
+    await trimFavoritesToLimit(c.env.DB, user.userId, maxFavorites);
 
     return c.json(success({
       id: favoriteId,
@@ -301,11 +298,9 @@ userRoutes.delete('/favorites/:id', async (c) => {
   const favoriteId = c.req.param('id');
 
   try {
-    const result = await c.env.DB.prepare(
-      'DELETE FROM user_favorites WHERE id = ? AND user_id = ?'
-    ).bind(favoriteId, user.userId).run();
+    const changes = await deleteFavorite(c.env.DB, favoriteId, user.userId);
 
-    if (!result.success || (result.meta?.changes ?? 0) === 0) {
+    if (changes === 0) {
       return c.json(error('NOT_FOUND', '收藏不存在'), 404);
     }
 
@@ -326,18 +321,14 @@ userRoutes.patch('/favorites/:id/status', validateBody(schemas.user.updateFavori
     const body = c.get('validatedBody') as z.infer<typeof schemas.user.updateFavoriteStatus>;
     const { status } = body;
 
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM user_favorites WHERE id = ? AND user_id = ?'
-    ).bind(favoriteId, user.userId).first<UserFavorite>();
+    const existing = await findFavoriteById(c.env.DB, favoriteId, user.userId);
 
     if (!existing) {
       return c.json(error('NOT_FOUND', '收藏不存在'), 404);
     }
 
     const now = Date.now();
-    await c.env.DB.prepare(
-      'UPDATE user_favorites SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?'
-    ).bind(status, now, favoriteId, user.userId).run();
+    await updateFavoriteStatus(c.env.DB, favoriteId, user.userId, status, now);
 
     await logUserAction(c.env, user.userId, 'update_favorite_status', { favoriteId, status }, c);
 
@@ -361,30 +352,9 @@ userRoutes.get('/search-history/stats', async (c) => {
     // 收敛到 ±840 分钟（UTC-14 ~ UTC+14），避免异常参数把日期算到别的日子
     const tzOffset = Math.max(-840, Math.min(840, parseInt(c.req.query('tzOffset') || '0', 10) || 0));
 
-    const [summary, top] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT COUNT(*) AS total,
-                COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS today_count,
-                COUNT(DISTINCT query) AS unique_keywords,
-                COUNT(DISTINCT date(created_at / 1000 + ? * 60, 'unixepoch')) AS active_days
-         FROM user_search_history WHERE user_id = ?`
-      ).bind(todayStart, tzOffset, user.userId).first<{
-        total: number; today_count: number; unique_keywords: number; active_days: number;
-      }>(),
-      c.env.DB.prepare(
-        `SELECT query AS keyword, COUNT(*) AS count FROM user_search_history
-         WHERE user_id = ? AND TRIM(query) != ''
-         GROUP BY query ORDER BY count DESC, MAX(created_at) DESC LIMIT 20`
-      ).bind(user.userId).all<{ keyword: string; count: number }>(),
-    ]);
+    const stats = await queryHistoryStats(c.env.DB, user.userId, todayStart, tzOffset);
 
-    return c.json(success({
-      total: summary?.total ?? 0,
-      todayCount: summary?.today_count ?? 0,
-      uniqueKeywords: summary?.unique_keywords ?? 0,
-      activeDays: summary?.active_days ?? 0,
-      topKeywords: top.results || [],
-    }));
+    return c.json(success(stats));
   } catch (err) {
     console.error('Get search history stats error:', err);
     return c.json(error('SERVER_ERROR', '获取搜索历史统计失败'), 500);
@@ -404,27 +374,12 @@ userRoutes.get('/search-history', async (c) => {
       const q = (c.req.query('q') || '').trim();
       const since = parseInt(c.req.query('since') || '0', 10) || 0;
 
-      const conds = ['user_id = ?'];
-      const args: unknown[] = [user.userId];
-      if (q) { conds.push("query LIKE ? ESCAPE '\\'"); args.push(`%${escapeLike(q)}%`); }
-      if (since > 0) { conds.push('created_at >= ?'); args.push(since); }
-      const where = conds.join(' AND ');
-      const offset = (page - 1) * pageSize;
-
-      // COUNT 与列表同批执行：1 个 D1 往返；ORDER BY 只保留 created_at，
-      // 完全命中 idx_history_user_created，不使用窗口函数（避免临时 B 树与空页总数丢失）。
-      const [countResult, rowsResult] = (await c.env.DB.batch([
-        c.env.DB.prepare(`SELECT COUNT(*) AS total FROM user_search_history WHERE ${where}`).bind(...args),
-        c.env.DB.prepare(
-          `SELECT * FROM user_search_history WHERE ${where}
-           ORDER BY created_at DESC LIMIT ? OFFSET ?`
-        ).bind(...args, pageSize, offset),
-      ])) as unknown as [
-        { results: Array<{ total: number }> },
-        { results: UserSearchHistory[] },
-      ];
-      const rows = rowsResult.results || [];
-      const total = countResult.results?.[0]?.total ?? 0;
+      const { rows, total } = await listHistoryPaged(c.env.DB, user.userId, {
+        q,
+        since,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      });
 
       return c.json(success({
         history: rows,
@@ -435,12 +390,10 @@ userRoutes.get('/search-history', async (c) => {
     }
 
     const limit = Math.min(R.SEARCH_HISTORY.MAX_COUNT, Math.max(1, parseInt(c.req.query('limit') || '100', 10) || 100));
-    const history = await c.env.DB.prepare(
-      'SELECT * FROM user_search_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?'
-    ).bind(user.userId, limit).all<UserSearchHistory>();
+    const history = await listRecentHistory(c.env.DB, user.userId, limit);
 
     return c.json(success({
-      history: history.results || [],
+      history,
     }));
   } catch (err) {
     console.error('Get search history error:', err);
@@ -456,9 +409,7 @@ userRoutes.put('/search-history/:id', validateBody(schemas.user.updateSearchHist
     const body = c.get('validatedBody') as z.infer<typeof schemas.user.updateSearchHistory>;
     const { title, subtitle, code, actors, duration, tags, releaseDate, publisher, keyword } = body;
 
-    const existing = await c.env.DB.prepare(
-      'SELECT id FROM user_search_history WHERE id = ? AND user_id = ?'
-    ).bind(historyId, user.userId).first<{ id: string }>();
+    const existing = await findHistoryById(c.env.DB, historyId, user.userId);
 
     if (!existing) {
       return c.json(error('NOT_FOUND', '搜索历史记录不存在'), 404);
@@ -481,14 +432,7 @@ userRoutes.put('/search-history/:id', validateBody(schemas.user.updateSearchHist
       return c.json(error('VALIDATION_ERROR', '没有需要更新的字段'), 400);
     }
 
-    updateFields.push('updated_at = ?');
-    updateValues.push(Date.now());
-    updateValues.push(historyId);
-    updateValues.push(user.userId);
-
-    await c.env.DB.prepare(`
-      UPDATE user_search_history SET ${updateFields.join(', ')} WHERE id = ? AND user_id = ?
-    `).bind(...updateValues).run();
+    await updateHistoryFields(c.env.DB, historyId, user.userId, updateFields, updateValues, Date.now());
 
     return c.json(success(null, '搜索历史已更新'));
   } catch (err) {
@@ -501,7 +445,7 @@ userRoutes.delete('/search-history', async (c) => {
   const user = c.get('user');
 
   try {
-    await c.env.DB.prepare('DELETE FROM user_search_history WHERE user_id = ?').bind(user.userId).run();
+    await clearSearchHistory(c.env.DB, user.userId);
 
     await logUserAction(c.env, user.userId, 'clear_search_history', {}, c);
 
@@ -517,11 +461,9 @@ userRoutes.delete('/search-history/:id', async (c) => {
   const historyId = c.req.param('id');
 
   try {
-    const result = await c.env.DB.prepare(
-      'DELETE FROM user_search_history WHERE id = ? AND user_id = ?'
-    ).bind(historyId, user.userId).run();
+    const changes = await deleteHistoryById(c.env.DB, historyId, user.userId);
 
-    if (!result.success || result.meta.changes === 0) {
+    if (changes === 0) {
       return c.json(error('NOT_FOUND', '搜索历史记录不存在'), 404);
     }
 
@@ -540,14 +482,11 @@ userRoutes.post('/search-history/batch-delete', validateBody(schemas.user.batchD
     const body = c.get('validatedBody') as z.infer<typeof schemas.user.batchDeleteSearchHistory>;
     const { ids } = body;
 
-    const placeholders = ids.map(() => '?').join(',');
-    const result = await c.env.DB.prepare(
-      `DELETE FROM user_search_history WHERE id IN (${placeholders}) AND user_id = ?`
-    ).bind(...ids, user.userId).run();
+    const changes = await batchDeleteHistory(c.env.DB, user.userId, ids);
 
     return c.json(success({
-      deletedCount: result.meta.changes || 0
-    }, `已删除 ${result.meta.changes || 0} 条记录`));
+      deletedCount: changes
+    }, `已删除 ${changes} 条记录`));
   } catch (err) {
     console.error('Batch delete search history error:', err);
     return c.json(error('SERVER_ERROR', '批量删除失败'), 500);
@@ -558,37 +497,14 @@ userRoutes.get('/search-stats', async (c) => {
   const user = c.get('user');
 
   try {
-    const totalSearches = await c.env.DB.prepare(
-      'SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ?'
-    ).bind(user.userId).first<{ count: number }>();
-
-    const topSources = await c.env.DB.prepare(`
-      SELECT source, COUNT(*) as count 
-      FROM user_search_history 
-      WHERE user_id = ? AND source != '' 
-      GROUP BY source 
-      ORDER BY count DESC 
-      LIMIT 5
-    `).bind(user.userId).all<{ source: string; count: number }>();
-
-    const recentSearches = await c.env.DB.prepare(
-      'SELECT query, created_at FROM user_search_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 10'
-    ).bind(user.userId).all<{ query: string; created_at: number }>();
-
     const now = Date.now();
     const oneWeekAgo = now - CONFIG.Stats.WEEK_IN_MS;
     const twoWeeksAgo = now - CONFIG.Stats.TWO_WEEKS_IN_MS;
 
-    const thisWeekSearches = await c.env.DB.prepare(
-      'SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ? AND created_at >= ?'
-    ).bind(user.userId, oneWeekAgo).first<{ count: number }>();
+    const stats = await queryUserSearchStats(c.env.DB, user.userId, { weekAgo: oneWeekAgo, twoWeeksAgo });
 
-    const lastWeekSearches = await c.env.DB.prepare(
-      'SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ? AND created_at >= ? AND created_at < ?'
-    ).bind(user.userId, twoWeeksAgo, oneWeekAgo).first<{ count: number }>();
-
-    const thisWeek = thisWeekSearches?.count || 0;
-    const lastWeek = lastWeekSearches?.count || 0;
+    const thisWeek = stats.thisWeek;
+    const lastWeek = stats.lastWeek;
     let searchGrowthPercent = 0;
     if (lastWeek > 0) {
       searchGrowthPercent = Math.round(((thisWeek - lastWeek) / lastWeek) * 100);
@@ -597,9 +513,9 @@ userRoutes.get('/search-stats', async (c) => {
     }
 
     return c.json(success({
-      totalSearches: totalSearches?.count || 0,
-      topSources: topSources.results || [],
-      recentSearches: recentSearches.results || [],
+      totalSearches: stats.total,
+      topSources: stats.topSources,
+      recentSearches: stats.recent,
       searchGrowthPercent,
       thisWeekSearches: thisWeek,
       lastWeekSearches: lastWeek,
@@ -655,28 +571,14 @@ userRoutes.get('/activities', async (c) => {
   const actionType = c.req.query('action');
 
   try {
-    let whereClause = 'WHERE user_id = ?';
-    const params: (string | number)[] = [user.userId];
-
-    if (actionType) {
-      whereClause += ' AND action = ?';
-      params.push(actionType);
-    }
-
-    const countResult = await c.env.DB.prepare(
-      `SELECT COUNT(*) as total FROM user_actions ${whereClause}`
-    ).bind(...params).first<{ total: number }>();
-
-    const activities = await c.env.DB.prepare(`
-      SELECT id, action, data, ip_address, user_agent, created_at
-      FROM user_actions
-      ${whereClause}
-      ORDER BY created_at DESC
-      LIMIT ? OFFSET ?
-    `).bind(...params, limit, offset).all();
+    const { rows, total } = await listUserActionsPaged(c.env.DB, user.userId, {
+      action: actionType || null,
+      limit,
+      offset,
+    });
 
     return c.json(success({
-      activities: (activities.results || []).map((a) => {
+      activities: rows.map((a) => {
         const result = userActivitySchema.safeParse(a);
         const activity = result.success ? result.data : a as { id: string; action: string; data?: string; ip_address?: string; user_agent?: string; created_at: number };
         return {
@@ -688,7 +590,7 @@ userRoutes.get('/activities', async (c) => {
           createdAt: activity.created_at,
         };
       }),
-      total: countResult?.total || 0,
+      total,
       limit,
       offset,
     }));
@@ -711,50 +613,19 @@ userRoutes.get('/activities/stats', async (c) => {
 
     // 原实现对该用户的 user_actions 连续扫 10 次；合并为一次聚合 + 一次分组，
     // 并用 db.batch 合成 1 个 D1 往返。
-    const [summaryResult, actionsByType] = (await c.env.DB.batch([
-      c.env.DB.prepare(
-        `SELECT
-           COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN created_at > ? THEN 1 ELSE 0 END), 0) AS today,
-           COALESCE(SUM(CASE WHEN created_at > ? THEN 1 ELSE 0 END), 0) AS week,
-           COALESCE(SUM(CASE WHEN created_at > ? THEN 1 ELSE 0 END), 0) AS month,
-           COALESCE(SUM(CASE WHEN action = 'login' AND created_at > ? THEN 1 ELSE 0 END), 0) AS logins_month,
-           COALESCE(SUM(CASE WHEN action = 'login' AND created_at > ? THEN 1 ELSE 0 END), 0) AS logins_week,
-           COALESCE(SUM(CASE WHEN action = 'login' AND created_at > ? AND created_at <= ? THEN 1 ELSE 0 END), 0) AS logins_last_week,
-           COALESCE(SUM(CASE WHEN action = 'login_failed' AND created_at > ? THEN 1 ELSE 0 END), 0) AS failed_month,
-           COALESCE(SUM(CASE WHEN action = 'search' AND created_at > ? THEN 1 ELSE 0 END), 0) AS searches_month,
-           COALESCE(SUM(CASE WHEN action IN ('add_favorite', 'remove_favorite') AND created_at > ? THEN 1 ELSE 0 END), 0) AS favorites_month
-         FROM user_actions
-         WHERE user_id = ?`
-      ).bind(
-        oneDayAgo, oneWeekAgo, oneMonthAgo,
-        oneMonthAgo, oneWeekAgo, lastWeekStart, oneWeekAgo,
-        oneMonthAgo, oneMonthAgo, oneMonthAgo,
-        user.userId
-      ),
-      c.env.DB.prepare(`
-        SELECT action, COUNT(*) as count
-        FROM user_actions
-        WHERE user_id = ?
-        GROUP BY action
-        ORDER BY count DESC
-      `).bind(user.userId),
-    ])) as unknown as [
-      { results: Array<{
-        total: number; today: number; week: number; month: number;
-        logins_month: number; logins_week: number; logins_last_week: number;
-        failed_month: number; searches_month: number; favorites_month: number;
-      }> },
-      { results: Array<{ action: string; count: number }> },
-    ];
-    const summary = summaryResult.results?.[0];
+    const { summary, actionsByType } = await queryActivityStats(c.env.DB, user.userId, {
+      oneDayAgo,
+      oneWeekAgo,
+      oneMonthAgo,
+      lastWeekStart,
+    });
 
     return c.json(success({
       total: summary?.total || 0,
       today: summary?.today || 0,
       week: summary?.week || 0,
       month: summary?.month || 0,
-      actionsByType: actionsByType.results || [],
+      actionsByType,
       summary: {
         logins: summary?.logins_month || 0,
         thisWeekLogins: summary?.logins_week || 0,

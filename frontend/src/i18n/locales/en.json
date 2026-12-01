@@ -88,7 +88,8 @@
       "error": "Error"
     },
     "locale": "English",
-    "languageLabel": "Language"
+    "languageLabel": "Language",
+    "dialogLabel": "Dialog"
   },
   "nav": {
     "logo": {
@@ -622,6 +623,8 @@
     "requestFailed": "Request failed",
     "networkError": "Network error, please try again later",
     "unknown": "Operation failed, please try again later",
+    "errorIdLabel": "Error ID",
+    "serverError": "Service temporarily unavailable, please try again later",
     "loadFailed": "Load failed",
     "hooks": {
       "auth": {
@@ -670,6 +673,9 @@
         "fallbackSourcesMessage": "JavBus has no details for this code. Showing results from all sources.",
         "resourceNotFoundTitle": "Resource not found",
         "sourceUnavailableTitle": "Source temporarily unavailable",
+        "sourceUnavailableMessage": "{{count}} source(s) are temporarily unavailable. Try again later or tap refresh.",
+        "rateLimitedTitle": "Too many requests",
+        "rateLimitedMessage": "{{count}} source(s) are rate limited. Please try again later.",
         "noResultsTitle": "No results",
         "noRelatedResourcesTitle": "No related resources",
         "noRelatedResourcesMessage": "Try a different keyword or try again later",
@@ -4004,6 +4010,27 @@
     "notFound": "Couldn't find this actress",
     "upstreamError": "Actress data source is unavailable, please try again later",
     "operationFailed": "Something went wrong, please try again",
+    "subs": {
+      "title": "Content subscriptions",
+      "desc": "Subscribe to a keyword, series, or publisher and get notified when the library gets new matches.",
+      "kindLabel": "Subscription type",
+      "placeholder": "Keyword, series, or publisher name",
+      "add": "Add subscription",
+      "empty": "No content subscriptions yet",
+      "remove": "Delete subscription",
+      "lastChecked": "Last checked: {{time}}",
+      "neverChecked": "Not checked yet",
+      "added": "Subscribed to “{{label}}”",
+      "alreadyExists": "You already subscribed to this",
+      "addFailed": "Couldn't add the subscription, please try again",
+      "limitReached": "Subscription limit reached",
+      "removed": "Subscription removed",
+      "kinds": {
+        "keyword": "Keyword",
+        "series": "Series",
+        "publisher": "Publisher"
+      }
+    },
     "mgr": {
       "title": "Manage Follows",
       "subtitle": "Following {{count}} / {{limit}}",
@@ -4040,6 +4067,7 @@
     "markAllRead": "Mark all read",
     "empty": "No notifications",
     "newWork": "{{name}} has {{count}} new release(s)",
+    "contentSubscription": "{{count}} new item(s) for “{{label}}”",
     "communityLike": "{{name}} liked your post",
     "communityComment": "{{name}} commented on your post",
     "communityFavorite": "{{name}} favorited your post",
@@ -4094,11 +4122,13 @@
       "channels": "Channels",
       "inApp": "In-app",
       "email": "Email",
+      "push": "Push",
       "groups": {
         "follow": "Follows",
         "community": "Community",
         "feedback": "Feedback",
-        "site": "Announcements"
+        "site": "Announcements",
+        "content": "Content subscriptions"
       },
       "typeNewWork": "New releases from actresses I follow",
       "typeNewWorkDesc": "Notify me when an actress I follow gets a new title on JavBus",
@@ -4114,6 +4144,8 @@
       "typeFeedbackReplyDesc": "Notify me when an admin replies to my feedback or changes its status",
       "typeSiteAnnouncement": "Site announcements",
       "typeSiteAnnouncementDesc": "Notify me when an admin publishes an announcement",
+      "typeContentSubscription": "New results for my subscriptions",
+      "typeContentSubscriptionDesc": "Notify me when the library gets new content matching a keyword, series, or publisher I subscribed to",
       "muteHint": "To stop alerts for one actress, mute her in My Follows — it applies to both in-app and email.",
       "emailManagedElsewhere": "Emails for this type are sent separately with the reply; this only controls in-app alerts.",
       "hideDetails": "Hide details in emails",
@@ -4124,7 +4156,18 @@
       "testSent": "Test email sent — check your inbox (and spam folder)",
       "testFailed": "Couldn't send the test email, please try again later",
       "testRateLimited": "Too many attempts, please wait a minute",
-      "saveFailed": "Couldn't save, please try again"
+      "saveFailed": "Couldn't save, please try again",
+      "pushTitle": "Browser push",
+      "pushDesc": "Get instant alerts for in-app notifications even after you close the page.",
+      "pushEnable": "Enable browser push",
+      "pushDisable": "Disable browser push",
+      "pushOn": "Enabled — this device will receive push notifications",
+      "pushOff": "Push is not enabled on this device",
+      "pushUnsupported": "This browser does not support push, or push is not enabled on this site.",
+      "pushDenied": "Notification permission was denied. Allow it again in your browser's site settings.",
+      "pushHint": "On iOS, add this site to your Home Screen first. Disabling removes subscriptions from all devices.",
+      "pushEnableFailed": "Failed to enable push, please try again",
+      "pushDisableFailed": "Failed to disable push, please try again"
     }
   },
   "help": {
@@ -4355,6 +4398,7 @@
           "Four overall lists: all, censored, uncensored, and FC2; the Western list is hidden for now.",
           "Yearly lists cover 2008 to the current year, and the year range extends automatically.",
           "Shows rank, cover, title, and code, 20 items per page; clicking an item opens the local library detail card.",
+          "Compares with the previous snapshot of the same list and shows rank moves or a NEW badge; nothing is shown without a previous snapshot.",
           "Overall and yearly lists sync once a month, and the header shows the update time."
         ],
         "steps": [
@@ -4365,6 +4409,7 @@
         ],
         "caveats": [
           "TOP250 comes from a third-party site, so ranks change with its ratings.",
+          "Rank changes only appear when a previous snapshot exists; the first sync does not mark the whole list as new.",
           "The Western category is not open yet; missing it from the list is expected.",
           "A failed TOP250 load does not affect normal search or Recently Hot."
         ]
@@ -4476,7 +4521,8 @@
         "caveats": [
           "Sort options vary by category; some only offer the default order.",
           "Aggregated view merges the same work, while source view lists every source record.",
-          "Pagination may reset after changing filters."
+          "Pagination may reset after changing filters.",
+          "Refresh skips the 10-minute cache and re-queries every source; results may be fresher, or slower if a source is unstable."
         ]
       },
       "result-actions": {
@@ -4860,6 +4906,47 @@
           "Digest sending delays some alerts; this is expected."
         ]
       },
+      "content-subscriptions": {
+        "title": "Keyword / series / publisher subscriptions",
+        "summary": "Subscribe to a keyword, series, or publisher and get notified when the library gets matching new content.",
+        "features": [
+          "Three types: keyword, series, and publisher.",
+          "Keywords and series match titles, tags, and codes; publishers only match the publisher field.",
+          "Each subscription is checked once every 24 hours and merged into one alert per day.",
+          "New subscriptions start from now, so past content is not pushed at once."
+        ],
+        "steps": [
+          "Open Manage Follows.",
+          "Pick a subscription type and enter a keyword, series, or publisher name.",
+          "Click Add subscription.",
+          "Mute an entry with the bell icon, or delete it when no longer needed."
+        ],
+        "caveats": [
+          "Matching only covers content already in the library; works not indexed by any source will not trigger alerts.",
+          "In-app alerts follow the subscription switch; email and browser push follow your notification settings.",
+          "You can subscribe to up to 50 items."
+        ]
+      },
+      "push-notifications": {
+        "title": "Browser push",
+        "summary": "With browser push enabled, you get instant in-app alerts even after closing the page.",
+        "features": [
+          "Per device: each browser must be authorized separately, up to 5 devices.",
+          "Per type: like in-app and email, push can be toggled for each notification type and is off by default.",
+          "Clicking a notification opens the right page: follows, post detail, feedback, or the notification center.",
+          "Disabling push removes the subscriptions for all devices on your account."
+        ],
+        "steps": [
+          "Open Dashboard → Notifications → Notification settings.",
+          "Click Enable browser push in the Browser push card and allow notifications.",
+          "Turn on the Push switch for the types you want."
+        ],
+        "caveats": [
+          "On iOS, add this site to your Home Screen first; otherwise the browser does not offer push.",
+          "If you denied notification permission, allow it again in your browser's site settings.",
+          "The entry is hidden when the site has not configured push."
+        ]
+      },
       "unsubscribe": {
         "title": "Unsubscribing from email",
         "summary": "Every notification email has a one-click unsubscribe link, and you can also turn email off in notification settings.",
@@ -5104,7 +5191,9 @@
           "Check sources: run a health check on the Sources page or Dashboard → Sources, and confirm the source is online and enabled.",
           "Check personal sources: a source you created must sit under the target major category or category and use a correct URL template.",
           "Wait for quota: when quota runs out, wait as prompted instead of searching repeatedly.",
-          "Change keywords: try a shorter term, an alias, or drop extra symbols."
+          "Change keywords: try a shorter term, an alias, or drop extra symbols.",
+          "Seeing “Source temporarily unavailable”: this is a source failure, not an empty library; wait and tap refresh to retry.",
+          "When the page shows an error ID, include it in feedback so admins can find the exact failure."
         ]
       },
       "faq-access": {

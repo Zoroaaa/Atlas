@@ -37,6 +37,19 @@ import {
   parseArchivePagination,
 } from '@/services/ranking-archive';
 import { getCoverStats, requeueCoverFailures, setCoverBackfillSettings } from '@/services/cover-backfill';
+import {
+  getDataStorageOverview,
+  listTagFrequencies,
+  listDataRecords,
+  findDataRecordWithDetail,
+  listDataRecordSources,
+  dataRecordExists,
+  updateDataRecordStatus,
+  findDataRecordType,
+  deleteDataRecord,
+  cleanupHiddenDataRecords,
+  listRecentDetailFailures,
+} from '@/repositories/data-storage-repository';
 
 /** 看板统计的缓存 TTL（缓存 key 由请求 origin 推导，见 /stats 处理函数） */
 const STATS_CACHE_TTL_SECONDS = 300;
@@ -115,72 +128,16 @@ dataStorageRoutes.get('/stats', async (c) => {
     const todayStartCst = Math.floor((now + CST_OFFSET_MS) / dayMs) * dayMs - CST_OFFSET_MS;
     const trendStart = todayStartCst - 29 * dayMs;
 
-    const [
-      byTypeResult,
-      detailCompletedResult,
-      addedResult,
-      hiddenResult,
-      overTimeResult,
-      topSourcesResult,
-    ] = (await c.env.DB.batch([
-      c.env.DB.prepare(
-        `SELECT record_type as type, COUNT(*) as cnt
-         FROM data_records GROUP BY record_type ORDER BY cnt DESC`
-      ),
-      c.env.DB.prepare(
-        `SELECT
-           SUM(CASE WHEN detail_completed = 1 THEN 1 ELSE 0 END) as completed,
-           COUNT(*) as total
-         FROM data_records`
-      ),
-      // 三个时间窗合并成一次范围扫描，避免对全表执行三次 COUNT
-      c.env.DB.prepare(
-        `SELECT
-           SUM(CASE WHEN first_seen_at > ? THEN 1 ELSE 0 END) AS today,
-           SUM(CASE WHEN first_seen_at > ? THEN 1 ELSE 0 END) AS week,
-           SUM(CASE WHEN first_seen_at > ? THEN 1 ELSE 0 END) AS month
-         FROM data_records
-         WHERE first_seen_at > ?`
-      ).bind(now - dayMs, now - weekMs, now - monthMs, now - monthMs),
-      c.env.DB.prepare("SELECT COUNT(*) as cnt FROM data_records WHERE status = 'hidden'"),
-      c.env.DB.prepare(
-        // 补零：没有新增记录的日期也要占一个点，否则 30 天会被压缩成「有数据的那几天」，
-        // x 轴既不是等距时间轴，也看不出中间断了多久。
-        `WITH RECURSIVE days(d) AS (
-           SELECT date(?, 'unixepoch', '+8 hours')
-           UNION ALL
-           SELECT date(d, '+1 day') FROM days
-           WHERE d < date(?, 'unixepoch', '+8 hours')
-         )
-         SELECT days.d AS d, COALESCE(cnt, 0) AS cnt
-         FROM days
-         LEFT JOIN (
-           SELECT date(first_seen_at / 1000, 'unixepoch', '+8 hours') AS d, COUNT(*) AS cnt
-           FROM data_records
-           WHERE first_seen_at >= ?
-           GROUP BY d
-         ) t ON t.d = days.d
-         ORDER BY days.d ASC`
-      ).bind(
-        Math.floor(trendStart / 1000),
-        Math.floor(now / 1000),
-        trendStart
-      ),
-      c.env.DB.prepare(
-        `SELECT source_name, COUNT(*) as cnt
-         FROM data_record_sources GROUP BY source_name ORDER BY cnt DESC LIMIT 10`
-      ),
-    ])) as unknown as [
-      { results: Array<{ type: string; cnt: number }> },
-      { results: Array<{ completed: number; total: number }> },
-      { results: Array<{ today: number | null; week: number | null; month: number | null }> },
-      { results: Array<{ cnt: number }> },
-      { results: Array<{ d: string; cnt: number }> },
-      { results: Array<{ source_name: string; cnt: number }> },
-    ];
+    const overview = await getDataStorageOverview(c.env.DB, {
+      now,
+      dayMs,
+      weekMs,
+      monthMs,
+      trendStart,
+    });
 
     // 总量与明细完成数复用同一条聚合，避免对 data_records 全表 COUNT 两次
-    const detailRow = detailCompletedResult.results?.[0];
+    const detailRow = overview.detailCompleted?.[0];
     const total = detailRow?.total || 0;
     const completed = detailRow?.completed || 0;
 
@@ -188,25 +145,12 @@ dataStorageRoutes.get('/stats', async (c) => {
     const javDetail = await getJavDetailStats(c.env.DB);
 
     // 标签统计：JSON 数组交给 SQLite JSON1 聚合，避免全表拉到应用层解析
-    const [jsonTagRows, legacyTagRows] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT j.value AS tag, COUNT(*) AS cnt
-         FROM data_records d,
-              json_each(CASE WHEN json_valid(d.tags) AND json_type(d.tags) = 'array' THEN d.tags ELSE '[]' END) j
-         WHERE d.tags IS NOT NULL AND d.tags != '[]' AND j.value != ''
-         GROUP BY j.value ORDER BY cnt DESC LIMIT 30`
-      ).all<{ tag: string; cnt: number }>(),
-      // 兼容逗号分隔的旧数据（数量有限，仍需应用层拆分）
-      c.env.DB.prepare(
-        `SELECT tags FROM data_records
-         WHERE tags IS NOT NULL AND tags != '[]' AND NOT json_valid(tags)`
-      ).all<{ tags: string }>(),
-    ]);
+    const { jsonTags, legacyTags } = await listTagFrequencies(c.env.DB);
     const tagCountMap = new Map<string, number>();
-    for (const r of jsonTagRows.results || []) {
+    for (const r of jsonTags) {
       tagCountMap.set(r.tag, r.cnt);
     }
-    for (const r of legacyTagRows.results || []) {
+    for (const r of legacyTags) {
       String(r.tags)
         .split(',')
         .map((s) => s.trim())
@@ -218,21 +162,21 @@ dataStorageRoutes.get('/stats', async (c) => {
       .sort((a, b) => b.count - a.count)
       .slice(0, 15);
 
-    const added = addedResult.results?.[0];
+    const added = overview.added?.[0];
     const payload = success({
         totalRecords: total,
-        byType: (byTypeResult.results || []).map((r) => ({ type: r.type, count: r.cnt })),
+        byType: overview.byType.map((r) => ({ type: r.type, count: r.cnt })),
         detailCompletionRate: total > 0 ? Math.round((completed / total) * 1000) / 10 : 0,
         addedToday: added?.today ?? 0,
         addedThisWeek: added?.week ?? 0,
         addedThisMonth: added?.month ?? 0,
-        recordsOverTime: (overTimeResult.results || []).map((r) => ({ date: r.d, count: r.cnt })),
+        recordsOverTime: overview.overTime.map((r) => ({ date: r.d, count: r.cnt })),
         topTags,
-        topSources: (topSourcesResult.results || []).map((r) => ({
+        topSources: overview.topSources.map((r) => ({
           source_name: r.source_name,
           count: r.cnt,
         })),
-        hiddenCount: hiddenResult.results?.[0]?.cnt || 0,
+        hiddenCount: overview.hidden?.[0]?.cnt || 0,
         javDetail,
       });
 
@@ -277,30 +221,6 @@ dataStorageRoutes.get('/records', async (c) => {
   const retry = c.req.query('retry') || '';
 
   try {
-    const where: string[] = [];
-    const params: (string | number)[] = [];
-
-    if (type && VALID_TYPES.includes(type)) {
-      where.push('d.record_type = ?');
-      params.push(type);
-    }
-    if (status && VALID_STATUSES.includes(status)) {
-      where.push('d.status = ?');
-      params.push(status);
-    }
-    if (search) {
-      where.push("(d.title LIKE ? ESCAPE '\\' OR d.code LIKE ? ESCAPE '\\')");
-      const term = `%${escapeLikePattern(search)}%`;
-      params.push(term, term);
-    }
-    if (detail === 'complete') {
-      where.push("d.detail_completed = 1 AND (d.record_type <> 'jav' OR COALESCE(m.missing_mask, 0) = 0)");
-    } else if (detail === 'incomplete') {
-      where.push("(d.detail_completed = 0 OR (d.record_type = 'jav' AND COALESCE(m.missing_mask, 0) <> 0))");
-    } else if (detail === 'error') {
-      where.push("d.record_type = 'jav' AND COALESCE(m.status, 'pending') = 'error'");
-    }
-
     // 缺字段筛选：director,maker,publisher,magnets 的并集
     let missingMask = 0;
     const missingFields: JavDetailField[] = [];
@@ -311,45 +231,15 @@ dataStorageRoutes.get('/records', async (c) => {
         missingFields.push(field);
       }
     }
-    if (missingMask !== 0) {
-      where.push('(COALESCE(m.missing_mask, 0) & ?) <> 0');
-      params.push(missingMask);
-    }
 
-    // 重试状态筛选：与缺字段筛选是 AND 关系，可组合成「缺磁力 + 不再重试」
-    if (retry === 'no') {
-      where.push('COALESCE(m.retry_exhausted, 0) = 1');
-    } else if (retry === 'yes') {
-      where.push(
-        "d.record_type = 'jav' AND COALESCE(m.retry_exhausted, 0) = 0 AND (m.record_id IS NULL OR m.status <> 'complete')"
-      );
-    }
-
-    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const fromClause = `FROM data_records d LEFT JOIN jav_detail_meta m ON m.record_id = d.id`;
-
-    // COUNT 与列表同批执行：1 个 D1 往返；不用窗口函数，避免大表物化 + 临时排序。
-    const [countResult, rowsResult] = (await c.env.DB.batch([
-      c.env.DB.prepare(`SELECT COUNT(*) as total ${fromClause} ${whereClause}`).bind(...params),
-      c.env.DB.prepare(
-        `SELECT d.*,
-                m.status AS detail_status,
-                m.missing_mask AS detail_missing_mask,
-                m.attempts AS detail_attempts,
-                m.transient_failures AS detail_transient_failures,
-                m.next_retry_at AS detail_next_retry_at,
-                m.retry_exhausted AS detail_retry_exhausted,
-                m.last_error AS detail_last_error,
-                m.fetched_at AS detail_fetched_at
-         ${fromClause} ${whereClause}
-         ORDER BY d.first_seen_at DESC LIMIT ? OFFSET ?`
-      ).bind(...params, pageSize, (page - 1) * pageSize),
-    ])) as unknown as [
-      { results: Array<{ total: number }> },
-      { results: Array<Record<string, unknown>> },
-    ];
-    const total = countResult.results?.[0]?.total || 0;
-    const resultRows = rowsResult.results || [];
+    const { rows: resultRows, total } = await listDataRecords(c.env.DB, {
+      type: type && VALID_TYPES.includes(type) ? type : undefined,
+      status: status && VALID_STATUSES.includes(status) ? status : undefined,
+      searchPattern: search ? `%${escapeLikePattern(search)}%` : undefined,
+      detail: detail === 'complete' || detail === 'incomplete' || detail === 'error' ? detail : undefined,
+      missingMask,
+      retry: retry === 'no' || retry === 'yes' ? retry : undefined,
+    }, page, pageSize);
 
     return c.json(
       success({
@@ -373,37 +263,18 @@ dataStorageRoutes.get('/records/:id', async (c) => {
   const id = c.req.param('id');
 
   try {
-    const record = await c.env.DB.prepare(
-      `SELECT d.*,
-              m.status AS detail_status,
-              m.missing_mask AS detail_missing_mask,
-              m.attempts AS detail_attempts,
-              m.transient_failures AS detail_transient_failures,
-              m.next_retry_at AS detail_next_retry_at,
-              m.retry_exhausted AS detail_retry_exhausted,
-              m.last_error AS detail_last_error,
-              m.fetched_at AS detail_fetched_at
-       FROM data_records d
-       LEFT JOIN jav_detail_meta m ON m.record_id = d.id
-       WHERE d.id = ?`
-    )
-      .bind(id)
-      .first<Record<string, unknown>>();
+    const record = await findDataRecordWithDetail(c.env.DB, id);
 
     if (!record) {
       return c.json(error('NOT_FOUND', '记录不存在'), 404);
     }
 
-    const sources = await c.env.DB.prepare(
-      `SELECT * FROM data_record_sources WHERE record_id = ? ORDER BY created_at ASC`
-    )
-      .bind(id)
-      .all<Record<string, unknown>>();
+    const sources = await listDataRecordSources(c.env.DB, id);
 
     return c.json(
       success({
         ...mapRecordRow(record),
-        sources: (sources.results || []).map((s) => ({
+        sources: sources.map((s) => ({
           id: s.id,
           recordId: s.record_id,
           sourceName: s.source_name,
@@ -428,18 +299,12 @@ dataStorageRoutes.put('/records/:id/status', validateBody(schemas.admin.updateDa
   try {
     const body = c.get('validatedBody') as z.infer<typeof schemas.admin.updateDataRecordStatus>;
     const { status } = body;
-    const existing = await c.env.DB.prepare('SELECT id FROM data_records WHERE id = ?')
-      .bind(id)
-      .first();
+    const existing = await dataRecordExists(c.env.DB, id);
     if (!existing) {
       return c.json(error('NOT_FOUND', '记录不存在'), 404);
     }
 
-    await c.env.DB.prepare(
-      `UPDATE data_records SET status = ?, last_updated_at = ? WHERE id = ?`
-    )
-      .bind(status, Date.now(), id)
-      .run();
+    await updateDataRecordStatus(c.env.DB, id, status, Date.now());
 
     return c.json(success({ id, status }, status === 'hidden' ? '已隐藏' : '已显示'));
   } catch (err) {
@@ -450,22 +315,11 @@ dataStorageRoutes.put('/records/:id/status', validateBody(schemas.admin.updateDa
 
 // ── 单条记录：重置重试状态 / 立即补详情 ──────────────────
 
-/** 读取记录类型，供补详情接口判断是否 JAV（非 JAV 直接拒绝） */
-async function findJavRecord(
-  db: D1Database,
-  id: string
-): Promise<{ id: string; record_type: string } | null> {
-  return await db
-    .prepare('SELECT id, record_type FROM data_records WHERE id = ?')
-    .bind(id)
-    .first<{ id: string; record_type: string }>();
-}
-
 dataStorageRoutes.post('/records/:id/detail/reset', async (c) => {
   const id = c.req.param('id');
 
   try {
-    const record = await findJavRecord(c.env.DB, id);
+    const record = await findDataRecordType(c.env.DB, id);
     if (!record) {
       return c.json(error('NOT_FOUND', '记录不存在'), 404);
     }
@@ -498,7 +352,7 @@ dataStorageRoutes.post('/records/:id/detail/fetch', async (c) => {
   }
 
   try {
-    const record = await findJavRecord(c.env.DB, id);
+    const record = await findDataRecordType(c.env.DB, id);
     if (!record) {
       return c.json(error('NOT_FOUND', '记录不存在'), 404);
     }
@@ -529,15 +383,12 @@ dataStorageRoutes.delete('/records/:id', async (c) => {
   }
 
   try {
-    const existing = await c.env.DB.prepare('SELECT id FROM data_records WHERE id = ?')
-      .bind(id)
-      .first();
+    const existing = await dataRecordExists(c.env.DB, id);
     if (!existing) {
       return c.json(error('NOT_FOUND', '记录不存在'), 404);
     }
 
-    // 外键 ON DELETE CASCADE 自动清理 data_record_sources
-    await c.env.DB.prepare('DELETE FROM data_records WHERE id = ?').bind(id).run();
+    await deleteDataRecord(c.env.DB, id);
 
     return c.json(success({ deletedId: id }, '删除成功'));
   } catch (err) {
@@ -555,10 +406,7 @@ dataStorageRoutes.post('/cleanup', async (c) => {
 
   try {
     // 删除所有隐藏记录（级联删除来源）
-    const result = await c.env.DB.prepare(
-      `DELETE FROM data_records WHERE status = 'hidden'`
-    ).run();
-    const deleted = result.meta?.changes || 0;
+    const deleted = await cleanupHiddenDataRecords(c.env.DB);
 
     return c.json(success({ deleted }, `已清理 ${deleted} 条隐藏记录`));
   } catch (err) {
@@ -618,27 +466,13 @@ dataStorageRoutes.get('/detail-jobs/current', async (c) => {
     // 先在子查询里按 updated_at 索引取最近 20 条，再回表补记录字段。
     // 直接 JOIN 会被优化器选中「扫 data_records 再逐行回查 meta + 临时排序」，
     // 取 20 行要读整张表；子查询形式让它走 idx_jav_meta_recent 提前收敛。
-    const failures = await c.env.DB.prepare(
-      `SELECT d.id, d.code, d.title, m.status, m.last_error, m.next_retry_at,
-              m.attempts, m.transient_failures, m.retry_exhausted, m.missing_mask
-       FROM (
-         SELECT record_id, status, last_error, next_retry_at, attempts,
-                transient_failures, retry_exhausted, missing_mask, updated_at
-         FROM jav_detail_meta
-         WHERE last_error IS NOT NULL OR status IN ('partial', 'absent', 'error')
-         ORDER BY updated_at DESC
-         LIMIT 20
-       ) m
-       JOIN data_records d ON d.id = m.record_id
-       WHERE d.record_type = 'jav'
-       ORDER BY m.updated_at DESC`
-    ).all<Record<string, unknown>>();
+    const failures = await listRecentDetailFailures(c.env.DB);
 
     return c.json(
       success({
         ...view,
         stats,
-        recentFailures: (failures.results || []).map((row) => ({
+        recentFailures: failures.map((row) => ({
           id: row.id,
           code: row.code,
           title: row.title,

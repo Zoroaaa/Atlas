@@ -4,7 +4,14 @@ import { useAuthStore } from '@/stores';
 import { useToast } from '@/hooks/useNotification';
 import { readPersisted, writePersisted } from '@/utils/persistentCache';
 import i18next from 'i18next';
-import type { FollowEntityType, FollowFeedTab, FollowsData, FollowFeedData } from '@/types';
+import type {
+  FollowEntityType,
+  FollowFeedTab,
+  FollowsData,
+  FollowFeedData,
+  ContentSubscriptionKind,
+  ContentSubscriptionsData,
+} from '@/types';
 
 export const FOLLOW_FEED_PAGE_SIZE = 10;
 
@@ -27,6 +34,7 @@ export const followKeys = {
     ['follows', 'feed', userId, tab, page, pageSize, entity] as const,
   search: (userId: string | undefined, q: string, page: number, pageSize: number) =>
     ['follows', 'search', userId, q, page, pageSize] as const,
+  subscriptions: (userId?: string) => ['follows', 'subscriptions', userId] as const,
 };
 
 /** 我的关注列表（≤100 条，体积很小） */
@@ -105,6 +113,64 @@ function errorCode(err: unknown): string | undefined {
     return data?.error?.code;
   }
   return undefined;
+}
+
+/** 关键词 / 系列 / 制作商订阅列表 */
+export function useContentSubscriptions() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userId = useAuthStore((s) => s.user?.id);
+
+  return useQuery({
+    queryKey: followKeys.subscriptions(userId),
+    queryFn: (): Promise<ContentSubscriptionsData> => followApi.listSubscriptions(),
+    enabled: isAuthenticated && !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** 订阅增删与静音 */
+export function useContentSubscriptionActions() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['follows', 'subscriptions'] });
+
+  const add = useMutation({
+    mutationFn: (vars: { kind: ContentSubscriptionKind; value: string; label?: string }) =>
+      followApi.addSubscription(vars),
+    onSuccess: (data) => {
+      toast.success(
+        data.alreadySubscribed
+          ? i18next.t('follow:subs.alreadyExists')
+          : i18next.t('follow:subs.added', { label: data.subscription.label })
+      );
+      void invalidate();
+    },
+    onError: (err) => {
+      toast.error(
+        errorCode(err) === 'SUBSCRIPTION_LIMIT'
+          ? i18next.t('follow:subs.limitReached')
+          : i18next.t('follow:subs.addFailed')
+      );
+    },
+  });
+
+  const setNotify = useMutation({
+    mutationFn: (vars: { id: string; notifyInApp: boolean }) =>
+      followApi.setSubscriptionNotify(vars.id, vars.notifyInApp),
+    onSuccess: () => { void invalidate(); },
+    onError: () => toast.error(i18next.t('follow:operationFailed')),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => followApi.removeSubscription(id),
+    onSuccess: () => {
+      toast.success(i18next.t('follow:subs.removed'));
+      void invalidate();
+    },
+    onError: () => toast.error(i18next.t('follow:operationFailed')),
+  });
+
+  return { add, setNotify, remove };
 }
 
 export function useFollowActions() {

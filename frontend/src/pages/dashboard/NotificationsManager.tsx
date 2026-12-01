@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, CheckCheck, ExternalLink, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, ExternalLink, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button, Card, EmptyState, Input, Loading, Switch, Tabs } from '@/components/ui';
 import { Pagination } from '@/components/workbench';
@@ -24,6 +24,7 @@ const PREF_GROUPS = [
   { id: 'community', types: ['community.like', 'community.comment', 'community.favorite', 'community.report_resolved'] },
   { id: 'feedback', types: ['feedback.reply'] },
   { id: 'site', types: ['site.announcement'] },
+  { id: 'content', types: ['content.subscription'] },
 ] as const;
 const PREF_TYPES = PREF_GROUPS.flatMap((group) => group.types);
 /** 邮件渠道由业务模块单独发送（避免重复投递），设置页只保留站内开关 */
@@ -36,6 +37,7 @@ const PREF_KEYS: Record<string, { label: string; desc: string }> = {
   'community.report_resolved': { label: 'typeCommunityReport', desc: 'typeCommunityReportDesc' },
   'feedback.reply': { label: 'typeFeedbackReply', desc: 'typeFeedbackReplyDesc' },
   'site.announcement': { label: 'typeSiteAnnouncement', desc: 'typeSiteAnnouncementDesc' },
+  'content.subscription': { label: 'typeContentSubscription', desc: 'typeContentSubscriptionDesc' },
 };
 
 const Inbox: React.FC = () => {
@@ -173,6 +175,111 @@ const Inbox: React.FC = () => {
   );
 };
 
+/** VAPID 公钥是 base64url，PushManager 只接受 Uint8Array */
+function urlBase64ToUint8Array(base64: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
+  const normalized = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(normalized);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+/** 浏览器推送订阅卡片：只管「这台设备」的 PushManager 订阅，类型开关在下方的渠道表里 */
+const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } }> = ({ config }) => {
+  const { t } = useTranslation(['notify']);
+  const toast = useToast();
+  const { subscribePush, unsubscribePush } = useNotificationPreferenceActions();
+  const [supported, setSupported] = useState(true);
+  const [subscribed, setSubscribed] = useState(false);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    if (!config.enabled) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      setSupported(false);
+      setChecking(false);
+      return;
+    }
+    let cancelled = false;
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => { if (!cancelled) setSubscribed(Boolean(subscription)); })
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  }, [config.enabled]);
+
+  if (!config.enabled) return null;
+
+  const enable = async () => {
+    if (!config.publicKey) return;
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        toast.error(t('notify:prefs.pushDenied'));
+        return;
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(config.publicKey) as BufferSource,
+      });
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('invalid subscription');
+      await subscribePush.mutateAsync({
+        endpoint: json.endpoint,
+        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+      });
+      setSubscribed(true);
+    } catch {
+      toast.error(t('notify:prefs.pushEnableFailed'));
+    }
+  };
+
+  const disable = async () => {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) await subscription.unsubscribe();
+      await unsubscribePush.mutateAsync();
+      setSubscribed(false);
+    } catch {
+      toast.error(t('notify:prefs.pushDisableFailed'));
+    }
+  };
+
+  return (
+    <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
+      <div className="flex items-start gap-3">
+        <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-surface-400" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('notify:prefs.pushTitle')}</h3>
+          <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">{t('notify:prefs.pushDesc')}</p>
+          {!supported ? (
+            <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{t('notify:prefs.pushUnsupported')}</p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                variant={subscribed ? 'outline' : 'primary'}
+                isLoading={checking || subscribePush.isPending || unsubscribePush.isPending}
+                onClick={() => void (subscribed ? disable() : enable())}
+              >
+                {subscribed ? t('notify:prefs.pushDisable') : t('notify:prefs.pushEnable')}
+              </Button>
+              <span className="text-xs text-surface-500">
+                {subscribed ? t('notify:prefs.pushOn') : t('notify:prefs.pushOff')}
+              </span>
+            </div>
+          )}
+          <p className="mt-2 text-xs text-surface-500">{t('notify:prefs.pushHint')}</p>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
 const Preferences: React.FC = () => {
   const { t } = useTranslation(['notify']);
   const toast = useToast();
@@ -187,6 +294,8 @@ const Preferences: React.FC = () => {
   }
 
   const { email, settings } = data;
+  const pushEnabled = data.push.enabled;
+  const gridCols = pushEnabled ? 'sm:grid-cols-[1fr_auto_auto_auto]' : 'sm:grid-cols-[1fr_auto_auto]';
   const prefOf = (type: string) => data.preferences.find((p) => p.type === type);
   const anyEmailOn = PREF_TYPES.some((type) => !PREF_EMAIL_MANAGED_ELSEWHERE.has(type) && prefOf(type)?.email);
 
@@ -286,12 +395,15 @@ const Preferences: React.FC = () => {
         </div>
       </Card>
 
+      <PushSettings config={data.push} />
+
       <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
         <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('notify:prefs.channels')}</h3>
-        <div className="mt-1 hidden sm:grid grid-cols-[1fr_auto_auto] gap-x-8 text-xs text-surface-500">
+        <div className={`mt-1 hidden ${gridCols} gap-x-8 text-xs text-surface-500`}>
           <span />
           <span className="w-11 text-center">{t('notify:prefs.inApp')}</span>
           <span className="w-11 text-center">{t('notify:prefs.email')}</span>
+          {pushEnabled ? <span className="w-11 text-center">{t('notify:prefs.push')}</span> : null}
         </div>
         <div className="mt-2 space-y-4">
           {PREF_GROUPS.map((group) => (
@@ -306,7 +418,7 @@ const Preferences: React.FC = () => {
                   const label = meta ? t(`notify:prefs.${meta.label}`) : type;
                   const desc = meta ? t(`notify:prefs.${meta.desc}`) : '';
                   return (
-                    <li key={type} className="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] items-center gap-x-8 gap-y-3 py-4">
+                    <li key={type} className={`grid grid-cols-1 ${gridCols} items-center gap-x-8 gap-y-3 py-4`}>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-surface-900 dark:text-surface-100">{label}</p>
                         {desc ? <p className="mt-0.5 text-xs text-surface-500">{desc}</p> : null}
@@ -329,8 +441,21 @@ const Preferences: React.FC = () => {
                           onChange={(value) => setPreference.mutate({ type, email: value })}
                         />
                       </div>
+                      {pushEnabled ? (
+                        <div className="flex items-center justify-between sm:justify-center gap-3">
+                          <span className="text-xs text-surface-500 sm:hidden">{t('notify:prefs.push')}</span>
+                          <Switch
+                            aria-label={`${label} · ${t('notify:prefs.push')}`}
+                            checked={pref?.push ?? false}
+                            disabled={setPreference.isPending}
+                            onChange={(value) => setPreference.mutate({ type, push: value })}
+                          />
+                        </div>
+                      ) : null}
                       {PREF_EMAIL_MANAGED_ELSEWHERE.has(type) ? (
-                        <p className="text-xs text-surface-400 sm:col-span-3">{t('notify:prefs.emailManagedElsewhere')}</p>
+                        <p className={`text-xs text-surface-400 ${pushEnabled ? 'sm:col-span-4' : 'sm:col-span-3'}`}>
+                          {t('notify:prefs.emailManagedElsewhere')}
+                        </p>
                       ) : null}
                     </li>
                   );

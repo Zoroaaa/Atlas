@@ -25,7 +25,9 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
 
   const view = describeNotification(item, t);
   const body = item.body || view.body;
-  const works = item.type === 'follow.new_work' ? item.payload.works ?? [] : [];
+  const works = item.type === 'follow.new_work' || item.type === 'content.subscription'
+    ? item.payload.works ?? []
+    : [];
   const relatedPostTitle = item.type.startsWith('community.') ? item.payload.postTitle : undefined;
   const target = notificationTargetPath(view);
 

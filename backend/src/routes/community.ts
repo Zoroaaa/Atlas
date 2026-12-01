@@ -51,6 +51,9 @@ import {
   insertReport,
   getUserCommunityStats,
   listUserRecentPosts,
+  replacePostTagName,
+  deleteNotificationsForPost,
+  deleteNotificationsForComment,
 } from '@/repositories/community-repository';
 
 export const communityRoutes = new Hono<{ Bindings: Env }>();
@@ -266,14 +269,12 @@ communityRoutes.put('/tags/:id', validateBody(schemas.community.updateTag), asyn
 
     // 帖子 tags 以 JSON 名称数组存储，重命名时同步替换，避免历史帖子失去标签
     if (name !== undefined && name.trim() !== existingTag.tag_name) {
-      await c.env.DB.prepare(
-        `UPDATE community_posts SET tags = REPLACE(tags, ?, ?), updated_at = ? WHERE tags LIKE ? ESCAPE '\\'`
-      ).bind(
-        JSON.stringify(existingTag.tag_name),
-        JSON.stringify(name.trim()),
-        Date.now(),
-        `%${escapeLike(JSON.stringify(existingTag.tag_name))}%`
-      ).run();
+      await replacePostTagName(c.env.DB, {
+        oldTagJson: JSON.stringify(existingTag.tag_name),
+        newTagJson: JSON.stringify(name.trim()),
+        pattern: `%${escapeLike(JSON.stringify(existingTag.tag_name))}%`,
+        now: Date.now(),
+      });
     }
 
     return c.json(success({
@@ -669,12 +670,7 @@ communityRoutes.delete('/posts/:id', async (c) => {
     await deletePost(c.env.DB, postId);
 
     // 清理指向该帖子的通知：否则收件箱里的点赞/评论/收藏提醒点击后 404
-    await c.env.DB.prepare(
-      `DELETE FROM notifications
-       WHERE type LIKE 'community.%'
-         AND json_valid(payload)
-         AND json_extract(payload, '$.postId') = ?`
-    ).bind(postId).run();
+    await deleteNotificationsForPost(c.env.DB, postId);
 
     return c.json(success(null, '删除成功'));
   } catch (err) {
@@ -742,6 +738,7 @@ communityRoutes.post('/posts/:id/like', async (c) => {
       const target = await findPostNotificationTarget(c.env.DB, postId);
       if (target && target.user_id !== user.userId) {
         await emitNotification(c.env.DB, {
+          env: c.env,
           userId: target.user_id,
           type: 'community.like',
           title: `${user.username} 点赞了你的帖子`,
@@ -789,6 +786,7 @@ communityRoutes.post('/posts/:id/favorite', async (c) => {
       const target = await findPostNotificationTarget(c.env.DB, postId);
       if (target && target.user_id !== user.userId) {
         await emitNotification(c.env.DB, {
+          env: c.env,
           userId: target.user_id,
           type: 'community.favorite',
           title: `${user.username} 收藏了你的帖子`,
@@ -927,12 +925,7 @@ communityRoutes.delete('/comments/:id', async (c) => {
     await deleteComment(c.env.DB, commentId);
 
     // 清理该评论触发的通知（payload 里带 commentId）
-    await c.env.DB.prepare(
-      `DELETE FROM notifications
-       WHERE type = 'community.comment'
-         AND json_valid(payload)
-         AND json_extract(payload, '$.commentId') = ?`
-    ).bind(commentId).run();
+    await deleteNotificationsForComment(c.env.DB, commentId);
 
     return c.json(success(null, '删除成功'));
   } catch (err) {

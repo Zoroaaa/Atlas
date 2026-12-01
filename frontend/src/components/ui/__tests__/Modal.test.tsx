@@ -1,0 +1,66 @@
+import { describe, it, expect } from 'vitest';
+import { useState } from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Modal } from '../Modal';
+
+const Harness = ({ withTitle = true }: { withTitle?: boolean }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>打开弹窗</button>
+      <Modal isOpen={open} onClose={() => setOpen(false)} title={withTitle ? '测试弹窗' : undefined}>
+        <button>第一个</button>
+        <button>最后一个</button>
+      </Modal>
+    </>
+  );
+};
+
+describe('Modal 可访问性', () => {
+  it('声明 dialog 语义，并用标题作为可访问名称', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('打开弹窗'));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAccessibleName('测试弹窗');
+    // 打开后焦点进入弹窗，键盘用户不会停留在触发按钮
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+  });
+
+  it('无标题时回退到通用对话框名称', () => {
+    render(<Harness withTitle={false} />);
+    fireEvent.click(screen.getByText('打开弹窗'));
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('对话框');
+  });
+
+  it('Tab 在首尾可聚焦元素之间循环', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('打开弹窗'));
+
+    // 关闭按钮在标题栏，DOM 顺序上是第一个可聚焦元素
+    const first = screen.getByRole('button', { name: '关闭' });
+    const last = screen.getByText('最后一个');
+
+    last.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+
+    first.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('Esc 关闭并把焦点归还给触发元素', async () => {
+    render(<Harness />);
+    const trigger = screen.getByText('打开弹窗');
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(trigger);
+  });
+});

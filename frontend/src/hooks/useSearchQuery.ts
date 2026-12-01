@@ -8,6 +8,8 @@ export interface SearchMutationVars {
   page?: number;
   pageSize?: number;
   javSubMode?: 'code' | 'actress' | 'title';
+  /** 用户主动刷新：后端跳过缓存读取 */
+  refresh?: boolean;
 }
 
 export function useSearchMutation() {

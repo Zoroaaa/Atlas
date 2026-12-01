@@ -288,6 +288,24 @@ export const EMAIL = {
   TEST_RATE_LIMIT_MS: 60 * 1000,
 } as const;
 
+// ── Web Push 即时通知 ──
+export const PUSH = {
+  /** 每个用户最多保留的浏览器订阅数（手机 / 桌面 / 平板各一条） */
+  MAX_SUBSCRIPTIONS_PER_USER: 5,
+} as const;
+
+// ── 关键词 / 系列 / 制作商订阅 ──
+export const CONTENT_SUBSCRIPTION = {
+  /** 每个用户最多订阅数 */
+  MAX_PER_USER: 50,
+  /** 同一条订阅 24 小时检查一次，与小时 cron 配合 */
+  CHECK_INTERVAL_MS: 24 * 60 * 60 * 1000,
+  /** 每轮最多处理多少条到期订阅，避免单次 invocation 查询过多 */
+  DUE_BATCH: 50,
+  /** 单次匹配最多返回多少条新记录 */
+  MATCH_LIMIT: 20,
+} as const;
+
 export const NOTIFICATION = {
   MAX_PAGE_SIZE: 50,
   /** 用户事后开启公告邮件时，允许补发的近期公告窗口（天） */
@@ -304,6 +322,7 @@ export const NOTIFICATION = {
     'community.report_resolved',
     'feedback.reply',
     'site.announcement',
+    'content.subscription',
   ] as const,
 } as const;
 

@@ -60,12 +60,12 @@ export const HELP_CATEGORIES: HelpCategoryDef[] = [
   {
     id: 'follow',
     icon: UserCheck,
-    sections: ['follow-actress', 'follow-feed'],
+    sections: ['follow-actress', 'follow-feed', 'content-subscriptions'],
   },
   {
     id: 'notifications',
     icon: Bell,
-    sections: ['notification-center', 'email-verification', 'email-preferences', 'unsubscribe'],
+    sections: ['notification-center', 'email-verification', 'email-preferences', 'push-notifications', 'unsubscribe'],
   },
   {
     id: 'workspace',

@@ -28,6 +28,19 @@ describe('describeNotification', () => {
     expect(view.body).toBe('ABC-001、ABC-002');
   });
 
+  it('内容订阅通知带出展示名与首条番号，无匹配时也能渲染标题', () => {
+    const view = describeNotification({
+      ...base,
+      type: 'content.subscription',
+      payload: { label: '测试', count: 2, works: [{ code: 'ABC-001', title: '一' }, { code: 'ABC-002', title: '二' }] },
+    }, t);
+
+    expect(view.title).toBe('notify:contentSubscription|{"label":"测试","count":2}');
+    expect(view.body).toBe('ABC-001、ABC-002');
+    expect(view.code).toBe('ABC-001');
+    expect(notificationTargetPath(view)).toBe('/main?tab=jav&q=ABC-001&sub=code');
+  });
+
   it('社区通知带帖子 ID', () => {
     const view = describeNotification({
       ...base,

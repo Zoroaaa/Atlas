@@ -14,6 +14,7 @@ import { feedbackRoutes } from '@/routes/feedback';
 import { announcementRoutes } from '@/routes/announcement';
 import { CONFIG } from '@/constants';
 import { generateErrorFingerprint } from '@/utils/fingerprint';
+import { error } from '@/utils';
 // 注册搜索 Provider
 import { providerRegistry } from '@/services/search-provider';
 import { animeProvider } from '@/providers/anime-provider';
@@ -31,6 +32,7 @@ import { runEmailDigest } from '@/services/email-notification';
 import { syncGenreDictionary } from '@/services/genre-dictionary';
 import { runDataRetention } from '@/services/data-retention';
 import { runPeriodicAnalyze } from '@/services/db-maintenance';
+import { runContentSubscriptionCheck } from '@/services/content-subscription-service';
 import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
 import { dispatchFollowUpcomingSync } from '@/services/follow-upcoming-dispatch';
@@ -130,6 +132,9 @@ app.notFound((c) => {
 app.onError((err, c) => {
   console.error('Server error:', err);
 
+  // 先于落库生成：即使 D1 写入失败，用户仍能拿到可反馈的编号
+  const errorId = crypto.randomUUID();
+
   // 将错误写入 D1 system_errors 表（best-effort，失败不影响响应）
   // 设计要点：
   //   - 用 waitUntil 异步写入，不阻塞响应
@@ -147,7 +152,6 @@ app.onError((err, c) => {
     const errorType = err instanceof Error ? err.name : 'ServerError';
     const fingerprint = generateErrorFingerprint(errorType, message, stack, url);
 
-    const errorId = crypto.randomUUID();
     const now = Date.now();
 
     c.executionCtx.waitUntil(
@@ -165,7 +169,8 @@ app.onError((err, c) => {
     console.error('Error recording hook failed:', recordErr);
   }
 
-  return c.json({ success: false, error: { code: 'SERVER_ERROR', message: '服务器内部错误' } }, 500);
+  // errorId 供用户反馈时复制；retryable 让前端展示重试入口
+  return c.json(error('SERVER_ERROR', '服务器内部错误', undefined, { errorId, retryable: true }), 500);
 });
 
 export default {
@@ -183,7 +188,9 @@ export default {
       ctx.waitUntil(
         (async () => {
           try {
-            const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () => runWatchCheck(env.DB, env.TMDB_API_KEY));
+            const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () =>
+            runWatchCheck(env.DB, { tmdbApiKey: env.TMDB_API_KEY, env })
+          );
             if (r && r.checked > 0) console.log(`[follow] checked=${r.checked} failed=${r.failed}`);
           } catch (err) {
             console.error('[follow] watch check failed:', err);
@@ -318,6 +325,18 @@ export default {
       ctx.waitUntil(
         withCronLock(env.DB, 'ranking.enrich', HOURLY_LOCK_TTL_MS, () => enrichPendingJavRecords(env.DB))
           .catch((err) => console.error('[ranking-enrichment] cron failed:', err))
+      );
+      // 内容订阅：每条订阅 24 小时检查一次，命中后发站内通知（推送/邮件按偏好）
+      ctx.waitUntil(
+        withCronLock(env.DB, 'content.subscription', HOURLY_LOCK_TTL_MS, () =>
+          runContentSubscriptionCheck(env.DB, env)
+        )
+          .then((r) => {
+            if (r && r.notified > 0) {
+              console.log(`[content-subscription] checked=${r.checked} notified=${r.notified}`);
+            }
+          })
+          .catch((err) => console.error('[content-subscription] cron failed:', err))
       );
       // 推荐标签词典每周同步一次（未到期时只查 2 次 D1，无外部请求）
       ctx.waitUntil(

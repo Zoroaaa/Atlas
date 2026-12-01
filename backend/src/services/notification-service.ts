@@ -1,12 +1,15 @@
 /**
  * 统一通知服务
  *
- * 所有功能只调用 emitNotification：写站内收件箱、入邮件队列，由用户的偏好决定。
+ * 所有功能只调用 emitNotification：写站内收件箱、入邮件队列、发 Web Push，由用户偏好决定。
  * 站内 (user_id, dedup_key) 唯一、邮件 (user_id, dedup_key) 唯一，重复调用是安全的（幂等）。
  */
 import { generateId, maskEmail } from '@/utils';
 
 import { NOTIFICATION } from '@/constants';
+import type { Env } from '@/types';
+import { isPushEnabled, listPushPreferences, setPushPreference } from '@/repositories/push-repository';
+import { sendPushToUser } from '@/services/push-service';
 
 export type NotificationType = typeof NOTIFICATION.TYPES[number];
 
@@ -21,13 +24,20 @@ export interface NotificationInput {
    * 强制指定渠道；不传时按用户偏好。
    * 反馈回复的富文本邮件由反馈模块单独发送，这里必须显式关闭邮件渠道，避免重复发信。
    */
-  channels?: { inApp?: boolean; email?: boolean };
+  channels?: { inApp?: boolean; email?: boolean; push?: boolean };
+  /**
+   * 传了 env 才尝试 Web Push：推送需要 VAPID 密钥，且未配置时静默跳过。
+   * 推送是 best-effort，失败不影响站内/邮件落库。
+   */
+  env?: Env;
 }
 
 export interface NotificationPreference {
   type: NotificationType;
   inApp: boolean;
   email: boolean;
+  /** 浏览器推送；默认关闭，且全站未配置 VAPID 时前端隐藏 */
+  push: boolean;
 }
 
 export interface EmailInfo {
@@ -93,7 +103,33 @@ export async function emitNotification(db: D1Database, input: NotificationInput)
     }
   }
 
+  // 推送：显式 channels.push 优先，否则读用户推送偏好（默认关闭）；未配置 VAPID 时整体跳过
+  if (input.env) {
+    const wantsPush = input.channels?.push ?? (await isPushEnabled(db, input.userId, input.type));
+    if (wantsPush) {
+      await sendPushToUser(db, input.env, input.userId, {
+        title: input.title,
+        body: input.body ?? '',
+        url: pushUrlFor(input.type, input.payload),
+        tag: input.dedupKey,
+      }).catch((err) => console.error('Emit push notification error:', err));
+    }
+  }
+
   return result;
+}
+
+/** 推送点击落地页；与前端 notificationTargetPath 保持同一套路径规则 */
+function pushUrlFor(type: NotificationType, payload?: Record<string, unknown>): string {
+  if (type.startsWith('community.') && typeof payload?.postId === 'string') {
+    return `/community/post/${encodeURIComponent(payload.postId)}`;
+  }
+  if (type === 'feedback.reply') return '/dashboard/feedback';
+  if (type === 'follow.new_work' && typeof payload?.key === 'string') {
+    return `/dashboard/follow-feed?entity=${encodeURIComponent(payload.key)}`;
+  }
+  if (type === 'content.subscription') return '/dashboard/notifications';
+  return '/dashboard/notifications';
 }
 
 /** 某类型是否开启站内通知（无记录 = 默认开启） */
@@ -255,15 +291,24 @@ export async function backfillRecentAnnouncementEmails(
 
 /** 每种类型的偏好（未设置的用默认：站内开、邮件关） */
 export async function getPreferences(db: D1Database, userId: string): Promise<NotificationPreference[]> {
-  const rows = await db
-    .prepare('SELECT type, in_app, email FROM notification_preferences WHERE user_id = ?')
-    .bind(userId)
-    .all<{ type: string; in_app: number; email: number }>();
+  const [rows, pushRows] = await Promise.all([
+    db
+      .prepare('SELECT type, in_app, email FROM notification_preferences WHERE user_id = ?')
+      .bind(userId)
+      .all<{ type: string; in_app: number; email: number }>(),
+    listPushPreferences(db, userId),
+  ]);
   const byType = new Map((rows.results || []).map((r) => [r.type, r]));
+  const pushByType = new Map(pushRows.map((r) => [r.type, r.enabled === 1]));
 
   return NOTIFICATION.TYPES.map((type) => {
     const row = byType.get(type);
-    return { type, inApp: row ? row.in_app === 1 : true, email: row ? row.email === 1 : false };
+    return {
+      type,
+      inApp: row ? row.in_app === 1 : true,
+      email: row ? row.email === 1 : false,
+      push: pushByType.get(type) ?? false,
+    };
   });
 }
 
@@ -272,19 +317,26 @@ export async function setPreference(
   db: D1Database,
   userId: string,
   type: NotificationType,
-  patch: { inApp?: boolean; email?: boolean }
+  patch: { inApp?: boolean; email?: boolean; push?: boolean }
 ): Promise<void> {
   const current = (await getPreferences(db, userId)).find((p) => p.type === type)!;
-  const inApp = patch.inApp ?? current.inApp;
-  const email = patch.email ?? current.email;
-  await db
-    .prepare(
-      `INSERT INTO notification_preferences (user_id, type, in_app, email, updated_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, type) DO UPDATE SET in_app = excluded.in_app, email = excluded.email, updated_at = excluded.updated_at`
-    )
-    .bind(userId, type, inApp ? 1 : 0, email ? 1 : 0, Date.now())
-    .run();
+
+  if (patch.inApp !== undefined || patch.email !== undefined) {
+    const inApp = patch.inApp ?? current.inApp;
+    const email = patch.email ?? current.email;
+    await db
+      .prepare(
+        `INSERT INTO notification_preferences (user_id, type, in_app, email, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, type) DO UPDATE SET in_app = excluded.in_app, email = excluded.email, updated_at = excluded.updated_at`
+      )
+      .bind(userId, type, inApp ? 1 : 0, email ? 1 : 0, Date.now())
+      .run();
+  }
+
+  if (patch.push !== undefined) {
+    await setPushPreference(db, userId, type, patch.push, Date.now());
+  }
 }
 
 /** 返回脱敏邮箱与验证状态，供设置页展示。 */

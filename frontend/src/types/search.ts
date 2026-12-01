@@ -168,6 +168,8 @@ export interface AnimeEnrichedData {
   /** 是否还有下一页（后端 Bangumi 分页结果） */
   hasMore?: boolean;
   errors: { bangumi: string | null; nyaa: string | null; mikan: string | null; animetosho: string | null; dmhy: string | null };
+  /** 按源的失败语义（与后端 SearchResultBase.errorKinds 对应） */
+  errorKinds?: Record<string, 'NOT_FOUND' | 'SOURCE_UNAVAILABLE' | 'RATE_LIMITED' | 'PARSE_FAILED'>;
   /** 作品级归组结果 */
   grouped?: {
     groups: AnimeGroupedItem[];

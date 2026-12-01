@@ -1,0 +1,50 @@
+name: CI
+
+# PR / 主分支校验：类型、Lint、单测与前端构建全部通过才允许合入。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    name: Typecheck · Lint · Test · Build
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install Dependencies (Monorepo Root)
+        run: npm install
+
+      - name: Backend Typecheck
+        run: npm run typecheck --workspace=backend
+
+      - name: Backend Lint
+        run: npm run lint --workspace=backend
+
+      - name: Backend Tests
+        run: npm run test --workspace=backend
+
+      - name: Frontend Typecheck
+        run: npm run typecheck --workspace=frontend
+
+      - name: Frontend Lint
+        run: npm run lint --workspace=frontend
+
+      - name: Frontend Tests
+        run: npm run test:run --workspace=frontend
+
+      - name: Frontend Build
+        run: npm run build --workspace=frontend
+
+      - name: Frontend Bundle Budget
+        run: npm run check:bundle --workspace=frontend

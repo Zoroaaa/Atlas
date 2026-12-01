@@ -33,6 +33,10 @@ export interface Top250Item {
   rank: number;
   score?: string;
   url?: string;
+  /** 与上一期相比的名次变化：正数上升、负数下降；无可比快照时不返回 */
+  change?: number;
+  /** 上一期未上榜（仅当存在上一期快照时才有意义） */
+  isNew?: boolean;
 }
 
 export interface Top250Snapshot {
@@ -116,6 +120,23 @@ export function parseArchivePagination(query: {
   };
 }
 
+/**
+ * 计算 TOP250 名次变化：previousRanks 为空表示没有可比快照，不做任何标记。
+ * 返回新对象，避免修改调用方持有的条目。
+ */
+export function applyTop250Changes<T extends { code: string; rank: number }>(
+  items: T[],
+  previousRanks: Map<string, number> | null
+): Array<T & { change?: number; isNew?: boolean }> {
+  if (!previousRanks) return items;
+  return items.map((item) => {
+    const previousRank = previousRanks.get(item.code);
+    return previousRank == null
+      ? { ...item, isNew: true }
+      : { ...item, change: previousRank - item.rank };
+  });
+}
+
 /** 前台 TOP250：取指定分类/年份的最新一期 */
 export async function getTop250Snapshot(
   db: D1Database,
@@ -149,38 +170,70 @@ export async function getTop250Snapshot(
       return { section, year, items: [], updatedAt: 0, total: 0 };
     }
 
-    const rows = await db
-      .prepare(
-        `SELECT e.code,
-                COALESCE(d.title, e.title, e.code) AS title,
-                COALESCE(d.cover, e.cover) AS cover,
-                e.rank,
-                e.score,
-                e.url
-         FROM jav_ranking_entries e
-         LEFT JOIN data_records d ON d.id = e.record_id
-         WHERE e.snapshot_key = ?
-         ORDER BY e.rank ASC
-         LIMIT ?`
-      )
-      .bind(snapshot.snapshot_key, JAV_TOP250.MAX_ITEMS)
-      .all<{
-        code: string;
-        title: string;
-        cover: string | null;
-        rank: number;
-        score: string | null;
-        url: string | null;
-      }>();
+    const [rows, previous] = await Promise.all([
+      db
+        .prepare(
+          `SELECT e.code,
+                  COALESCE(d.title, e.title, e.code) AS title,
+                  COALESCE(d.cover, e.cover) AS cover,
+                  e.rank,
+                  e.score,
+                  e.url
+           FROM jav_ranking_entries e
+           LEFT JOIN data_records d ON d.id = e.record_id
+           WHERE e.snapshot_key = ?
+           ORDER BY e.rank ASC
+           LIMIT ?`
+        )
+        .bind(snapshot.snapshot_key, JAV_TOP250.MAX_ITEMS)
+        .all<{
+          code: string;
+          title: string;
+          cover: string | null;
+          rank: number;
+          score: string | null;
+          url: string | null;
+        }>(),
+      // 同通道上一期快照：没有上一期时不计算涨跌，避免把整榜都标成「新上榜」
+      year == null
+        ? db
+            .prepare(
+              `SELECT snapshot_key FROM jav_ranking_snapshots
+               WHERE list_type = 'top250' AND section = ? AND snapshot_at < ?
+               ORDER BY snapshot_at DESC LIMIT 1`
+            )
+            .bind(section, snapshot.snapshot_at)
+            .first<{ snapshot_key: string }>()
+        : db
+            .prepare(
+              `SELECT snapshot_key FROM jav_ranking_snapshots
+               WHERE list_type = 'yearly' AND section = 'all' AND year = ? AND snapshot_at < ?
+               ORDER BY snapshot_at DESC LIMIT 1`
+            )
+            .bind(year, snapshot.snapshot_at)
+            .first<{ snapshot_key: string }>(),
+    ]);
 
-    const items = (rows.results || []).map((row) => ({
-      code: row.code,
-      title: row.title || row.code,
-      cover: row.cover ?? undefined,
-      rank: Number(row.rank) || 0,
-      score: row.score ?? undefined,
-      url: row.url ?? undefined,
-    }));
+    let previousRanks: Map<string, number> | null = null;
+    if (previous) {
+      const prevRows = await db
+        .prepare('SELECT code, rank FROM jav_ranking_entries WHERE snapshot_key = ?')
+        .bind(previous.snapshot_key)
+        .all<{ code: string; rank: number }>();
+      previousRanks = new Map((prevRows.results || []).map((row) => [row.code, Number(row.rank) || 0]));
+    }
+
+    const items = applyTop250Changes(
+      (rows.results || []).map((row) => ({
+        code: row.code,
+        title: row.title || row.code,
+        cover: row.cover ?? undefined,
+        rank: Number(row.rank) || 0,
+        score: row.score ?? undefined,
+        url: row.url ?? undefined,
+      })),
+      previousRanks
+    );
 
     return {
       section,

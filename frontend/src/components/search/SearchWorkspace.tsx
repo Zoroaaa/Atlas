@@ -73,7 +73,7 @@ export const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     isProxyEnabled,
     favorites: favoritesManager.favorites,
     onLoginRequired: () => navigate('/login'),
-    onRefresh: () => searchFlow.handleSearch(searchFlow.keyword, searchFlow.enrichedPage),
+    onRefresh: () => searchFlow.handleSearch(searchFlow.keyword, searchFlow.enrichedPage, undefined, true),
     onPageChange: (page: number) => searchFlow.handleSearch(searchFlow.keyword, page),
   };
 
@@ -168,7 +168,7 @@ export const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
               <IconAction
                 icon={<RefreshCw className={`h-3.5 w-3.5 ${searchFlow.isSearching ? 'animate-spin' : ''}`} />}
                 label={t('search:results.title')}
-                onClick={() => searchFlow.handleSearch(searchFlow.keyword, searchFlow.enrichedPage)}
+                onClick={() => searchFlow.handleSearch(searchFlow.keyword, searchFlow.enrichedPage, undefined, true)}
                 disabled={searchFlow.isSearching}
               />
             ) : null}

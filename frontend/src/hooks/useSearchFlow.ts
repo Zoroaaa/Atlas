@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/useNotification';
 import { useQueryClient } from '@tanstack/react-query';
 import { isJavCodeLike, normalizeJavCode } from '@codeseek/shared/utils';
 import { reportSourceUsage } from '@/utils/sourceUsage';
+import { collectSourceErrors, summarizeSearchOutcome, chooseFailureNotice } from '@/utils/searchOutcome';
 import i18next from '@/i18n';
 import { SEARCH_TABS } from '@/config/tabs';
 import type { SearchTabType, JavSubMode } from '@/types/source';
@@ -113,7 +114,7 @@ export function useSearchFlow({
     return () => { cancelled = true; };
   }, [javEnrichedDetail, isAuthenticated, searchHistory, queryClient]);
 
-  const handleSearch = useCallback(async (overrideKeyword?: string, page = 1, overrideSubMode?: JavSubMode) => {
+  const handleSearch = useCallback(async (overrideKeyword?: string, page = 1, overrideSubMode?: JavSubMode, refresh = false) => {
     // overrideSubMode 用于 URL 回读场景：避免 setJavSubMode 异步导致闭包仍是旧值
     const effectiveSubMode = overrideSubMode ?? javSubMode;
     const query = overrideKeyword || keyword;
@@ -151,6 +152,8 @@ export function useSearchFlow({
         majorCategoryId: SEARCH_TABS[activeTab].majorCategoryId || undefined,
         page,
         javSubMode: activeTab === 'jav' ? effectiveSubMode : undefined,
+        // 仅用户点刷新时绕过缓存；翻页、改关键词仍走缓存
+        refresh: refresh || undefined,
       });
       // 已有更新的搜索发起，丢弃本次过期响应
       if (requestId !== searchRequestIdRef.current) return;
@@ -248,14 +251,30 @@ export function useSearchFlow({
                 setSearchResults([]);
               }
             }
-            // Anime/Movie: 检查聚合搜索的各数据源错误
+            // 动漫/影视/漫画/小说：按 errorKinds 区分「源故障」与「真的没搜到」，
+            // 全部源失败时不能提示「暂无相关资源」，否则用户会误以为站内没有内容
             const enriched = response.data as EnrichedSearchData;
-            if ('errors' in enriched && enriched.total === 0) {
-              const errors = enriched.errors as Record<string, string | null>;
-              const errorKeys = Object.keys(errors).filter(k => errors[k]);
-              if (errorKeys.length > 0) {
-                toast.info(i18next.t('errors:hooks.search.noRelatedResourcesTitle'), i18next.t('errors:hooks.search.noRelatedResourcesMessage'));
-              }
+            const hasResults = enriched.total > 0;
+            const outcome = summarizeSearchOutcome(
+              collectSourceErrors(enriched),
+              'errorKinds' in enriched ? enriched.errorKinds : undefined,
+              hasResults,
+            );
+            const notice = chooseFailureNotice(outcome);
+            if (notice === 'sourceUnavailable') {
+              toast.warning(
+                i18next.t('errors:hooks.search.sourceUnavailableTitle'),
+                i18next.t('errors:hooks.search.sourceUnavailableMessage', { count: outcome.unavailableSourceCount })
+              );
+            } else if (notice === 'rateLimited') {
+              toast.warning(
+                i18next.t('errors:hooks.search.rateLimitedTitle'),
+                i18next.t('errors:hooks.search.rateLimitedMessage', { count: outcome.rateLimitedSourceCount })
+              );
+            } else if (notice === 'notFound') {
+              toast.info(i18next.t('errors:hooks.search.noResultsTitle'), i18next.t('errors:hooks.search.notFoundMessage'));
+            } else if (outcome.failedSourceCount === 0 && !hasResults) {
+              toast.info(i18next.t('errors:hooks.search.noRelatedResourcesTitle'), i18next.t('errors:hooks.search.noRelatedResourcesMessage'));
             }
           }
         } else {

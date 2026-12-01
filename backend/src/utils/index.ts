@@ -13,10 +13,22 @@ export const success = <T>(data: T, message?: string) => ({
   message,
 });
 
+/** 错误响应附加信息：errorId 供用户反馈定位，retryable 决定前端是否展示重试。 */
+export interface ErrorMeta {
+  errorId?: string;
+  retryable?: boolean;
+}
+
 /** 统一错误响应体；code 供前端分支判断，message 面向用户 */
-export const error = (code: string, message: string, details?: unknown) => ({
+export const error = (code: string, message: string, details?: unknown, meta?: ErrorMeta) => ({
   success: false as const,
-  error: { code, message, details },
+  error: {
+    code,
+    message,
+    details,
+    ...(meta?.errorId ? { errorId: meta.errorId } : {}),
+    ...(meta?.retryable !== undefined ? { retryable: meta.retryable } : {}),
+  },
 });
 
 /** 生成 UUID（数据库主键） */

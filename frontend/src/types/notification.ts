@@ -17,6 +17,11 @@ export interface NotificationItem {
     name?: string;
     count?: number;
     works?: NotificationWork[];
+    /** 内容订阅命中：订阅展示名与类型 */
+    label?: string;
+    kind?: string;
+    value?: string;
+    subscriptionId?: string;
     /** 关注类通知：被关注的实体类型与 watch key，用于跳关注动态并按对象筛选 */
     entityType?: string;
     /** 社区互动事件 */
@@ -51,6 +56,8 @@ export interface NotificationPreferenceItem {
   type: string;
   inApp: boolean;
   email: boolean;
+  /** 浏览器推送；默认关闭，且服务端未配置 VAPID 时不展示该列 */
+  push: boolean;
 }
 
 export interface NotificationPreferencesData {
@@ -58,4 +65,6 @@ export interface NotificationPreferencesData {
   /** 邮箱已脱敏；未验证时不能开启邮件通知 */
   email: { address: string; verified: boolean };
   settings: { emailHideDetails: boolean };
+  /** 推送服务是否启用；未配置 VAPID 时前端隐藏入口 */
+  push: { enabled: boolean; publicKey?: string };
 }

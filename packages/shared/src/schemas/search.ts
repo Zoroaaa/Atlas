@@ -16,6 +16,8 @@ export const searchSchema = z.object({
   javSubMode: z.enum(['code', 'actress', 'title']).optional(),
   page: z.number().int().min(1).optional(),
   pageSize: z.number().int().min(1).optional(),
+  /** 用户主动刷新：跳过缓存读取，结果仍写回同一缓存键以更新后续请求 */
+  refresh: z.boolean().optional(),
 });
 
 export type SearchRequest = z.infer<typeof searchSchema>;

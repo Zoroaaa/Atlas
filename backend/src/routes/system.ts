@@ -6,14 +6,25 @@
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Env, SourceStatusCache, UserAction, SearchSource } from '@/types';
-import { success, error, generateId, getClientIP, hashToken, verifyToken, generateErrorFingerprint } from '@/utils';
+import { Env } from '@/types';
+import { success, error, getClientIP, hashToken, verifyToken, generateErrorFingerprint } from '@/utils';
 import { authMiddleware } from '@/middleware';
 import { fetchLatestAndroidRelease } from '@/services';
 import { HEALTH_PROBE_KEYWORD, probeSourceHealth, type SourceHealthResult } from '@/services/source-health';
 import { checkMultiLevelRateLimit, SOURCE_BATCH_PROBE_LIMITS, SOURCE_SINGLE_PROBE_LIMITS } from '@/utils/rate-limit';
 import { CONFIG } from '@/constants';
 import { validateBody, schemas } from '@/validation';
+import { countRecentErrorsByIp, insertSystemError } from '@/repositories/system-error-repository';
+import {
+  findSourceById,
+  listActiveSourcesByIds,
+  findSourceProbeMetaById,
+} from '@/repositories/search-source-repository';
+import {
+  replaceSourceStatusCache,
+  listSourceStatusHistory,
+} from '@/repositories/source-status-repository';
+import { listUserActionsPaged } from '@/repositories/user-activity-repository';
 
 export const systemRoutes = new Hono<{ Bindings: Env }>();
 
@@ -84,10 +95,8 @@ systemRoutes.post('/errors', validateBody(schemas.system.reportError), async (c)
     const userAgent = c.req.header('User-Agent') || null;
 
     // 限流：同一 IP 每分钟最多 20 条错误上报
-    const recent = await c.env.DB.prepare(
-      'SELECT COUNT(*) AS cnt FROM system_errors WHERE ip_address = ? AND created_at > ?'
-    ).bind(ip, Date.now() - 60000).first<{ cnt: number }>();
-    if ((recent?.cnt ?? 0) >= 20) {
+    const recent = await countRecentErrorsByIp(c.env.DB, ip, Date.now() - 60000);
+    if (recent >= 20) {
       return c.json(error('RATE_LIMIT', '错误上报过于频繁，请稍后重试'), 429);
     }
 
@@ -101,19 +110,24 @@ systemRoutes.post('/errors', validateBody(schemas.system.reportError), async (c)
     }
 
     const fingerprint = generateErrorFingerprint(errorType, message, stack, url);
-    const errorId = generateId();
     const now = Date.now();
 
-    await c.env.DB.prepare(`
-      INSERT INTO system_errors
-        (id, source, error_type, message, stack, url, line_number, column_number,
-         user_id, session_id, ip_address, user_agent, context, fingerprint, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      errorId, source, errorType, message, stack, url,
-      lineNumber, columnNumber,
-      userId, sessionId, ip, userAgent, context, fingerprint, now,
-    ).run();
+    const errorId = await insertSystemError(c.env.DB, {
+      source,
+      errorType,
+      message,
+      stack,
+      url,
+      lineNumber,
+      columnNumber,
+      userId,
+      sessionId,
+      ipAddress: ip,
+      userAgent,
+      context,
+      fingerprint,
+      createdAt: now,
+    });
 
     return c.json(success({ id: errorId, fingerprint }, '错误已记录'), 200);
   } catch (err) {
@@ -141,33 +155,21 @@ async function saveStatusCache(
   ttlMs = 5 * 60 * 1000
 ): Promise<void> {
   try {
-    const cacheId = generateId();
-    const now = Date.now();
     const keywordHash = await hashToken('health');
     // 同一「源 + health」只保留最新一条，避免每次健康检查都新增行
-    await db.prepare(
-      'DELETE FROM source_status_cache WHERE source_id = ? AND keyword_hash = ?'
-    ).bind(result.sourceId, keywordHash).run();
-    await db.prepare(`
-      INSERT INTO source_status_cache
-        (id, source_id, keyword, keyword_hash, status, available, content_match,
-         response_time, quality_score, match_details, page_info, check_error,
-         expires_at, created_at, last_accessed, access_count)
-      VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, 0)
-    `).bind(
-      cacheId, result.sourceId, result.probeKeyword, keywordHash,
-      result.status, result.available ? 1 : 0,
-      result.responseTime,
-      JSON.stringify({ note: result.note }),
-      JSON.stringify({
-        httpStatus: result.httpStatus,
-        probeUrl: result.probeUrl,
-        homepageHttpStatus: result.homepageHttpStatus,
-      }),
-      // 可用时清空错误列，避免上一轮的失败原因残留
-      result.available ? null : result.note,
-      now + ttlMs, now, now,
-    ).run();
+    await replaceSourceStatusCache(db, {
+      sourceId: result.sourceId,
+      keyword: result.probeKeyword,
+      keywordHash,
+      status: result.status,
+      available: result.available,
+      responseTime: result.responseTime,
+      note: result.note,
+      httpStatus: result.httpStatus,
+      probeUrl: result.probeUrl,
+      homepageHttpStatus: result.homepageHttpStatus,
+      ttlMs,
+    });
   } catch {
     // 忽略缓存写入失败
   }
@@ -193,9 +195,7 @@ systemRoutes.get('/source-status-check', async (c) => {
       return c.json(error('RATE_LIMIT', quota.message || '探测过于频繁，请稍后再试', 429));
     }
 
-    const source = await c.env.DB.prepare(
-      'SELECT * FROM search_sources WHERE id = ?'
-    ).bind(sourceId).first<SearchSource>();
+    const source = await findSourceById(c.env.DB, sourceId);
 
     if (!source) {
       return c.json(error('NOT_FOUND', '搜索源不存在'), 404);
@@ -237,23 +237,14 @@ systemRoutes.post('/source-status-batch', validateBody(schemas.system.batchSourc
       return c.json(error('RATE_LIMIT', quota.message || '批量探测过于频繁，请稍后再试', 429));
     }
 
-    const sources = await c.env.DB.prepare(
-      `SELECT id, name, url_template, homepage_url, owner_id FROM search_sources
-       WHERE id IN (${sourceIds.map(() => '?').join(',')}) AND is_active = 1`
-    ).bind(...sourceIds).all<{
-      id: string;
-      name: string;
-      url_template: string;
-      homepage_url: string | null;
-      owner_id: string | null;
-    }>();
+    const sources = await listActiveSourcesByIds(c.env.DB, sourceIds);
 
     // 批量接口同样按归属过滤：只要请求里混入他人私有源就整体拒绝，避免探测他人数据
-    if (sources.results.some(source => source.owner_id !== null && source.owner_id !== user.userId)) {
+    if (sources.some(source => source.owner_id !== null && source.owner_id !== user.userId)) {
       return c.json(error('FORBIDDEN', '无权检查他人搜索源'), 403);
     }
 
-    const sourceMap = new Map(sources.results.map(s => [s.id, s]));
+    const sourceMap = new Map(sources.map(s => [s.id, s]));
     const probeIds = sourceIds.filter(id => sourceMap.has(id));
 
     // 每片 20 个并发：单批上限 30，全部同时发会一次占满子请求配额且拉长最慢请求
@@ -311,9 +302,7 @@ systemRoutes.get('/source-status-history/:sourceId', async (c) => {
 
   try {
     const user = c.get('user');
-    const source = await c.env.DB.prepare(
-      'SELECT id, name, url_template, owner_id FROM search_sources WHERE id = ?'
-    ).bind(sourceId).first<{ id: string; name: string; url_template: string; owner_id: string | null }>();
+    const source = await findSourceProbeMetaById(c.env.DB, sourceId);
 
     if (!source) {
       return c.json(error('NOT_FOUND', '搜索源不存在'), 404);
@@ -322,13 +311,12 @@ systemRoutes.get('/source-status-history/:sourceId', async (c) => {
       return c.json(error('FORBIDDEN', '无权查看此搜索源'), 403);
     }
 
-    const history = await c.env.DB.prepare(`
-      SELECT * FROM source_status_cache
-      WHERE source_id = ? AND created_at > ?
-      ORDER BY created_at DESC LIMIT ?
-    `).bind(sourceId, Date.now() - hours * 60 * 60 * 1000, limit).all<SourceStatusCache>();
-
-    const results = history.results || [];
+    const results = await listSourceStatusHistory(
+      c.env.DB,
+      sourceId,
+      Date.now() - hours * 60 * 60 * 1000,
+      limit
+    );
     const availableCount = results.filter(r => r.available === 1).length;
     const avgResponseTime = results.length > 0 ? Math.round(results.reduce((sum, r) => sum + (r.response_time || 0), 0) / results.length) : 0;
 
@@ -360,28 +348,13 @@ systemRoutes.get('/source-status-history/:sourceId', async (c) => {
 
 systemRoutes.get('/user-actions', async (c) => {
   const user = c.get('user');
-  const action = c.req.query('action');
+  const action = c.req.query('action') || null;
   const limit = parseInt(c.req.query('limit') || '100', 10);
   const offset = parseInt(c.req.query('offset') || '0', 10);
 
-  let query = 'SELECT * FROM user_actions WHERE user_id = ?';
-  const params: (string | number)[] = [user.userId];
-
-  if (action) { query += ' AND action = ?'; params.push(action); }
-
-  query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
-  params.push(limit, offset);
-
   try {
-    const actions = await c.env.DB.prepare(query).bind(...params).all<UserAction>();
-
-    let countQuery = 'SELECT COUNT(*) as count FROM user_actions WHERE user_id = ?';
-    const countParams: string[] = [user.userId];
-    if (action) { countQuery += ' AND action = ?'; countParams.push(action); }
-
-    const countResult = await c.env.DB.prepare(countQuery).bind(...countParams).first<{ count: number }>();
-
-    return c.json(success({ actions: actions.results || [], total: countResult?.count || 0, limit, offset }));
+    const { rows, total } = await listUserActionsPaged(c.env.DB, user.userId, { action, limit, offset });
+    return c.json(success({ actions: rows, total, limit, offset }));
   } catch (err) {
     console.error('Get user actions error:', err);
     return c.json(error('SERVER_ERROR', '获取行为日志失败'), 500);

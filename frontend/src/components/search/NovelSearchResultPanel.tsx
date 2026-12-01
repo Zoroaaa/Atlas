@@ -7,14 +7,12 @@ import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
 import { ShareToCommunityButton } from '@/components/community';
 import {
-  PanelSection,
-  Toolbar,
   MediaCard,
   Chip,
-  Pagination,
   Notice,
   EmptyBlock,
   IconAction,
+  ResultPanelShell,
 } from '@/components/workbench';
 import type { ChipTone } from '@/components/workbench';
 
@@ -183,71 +181,56 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
   const qishuError = data.errors?.qishu;
 
   return (
-    <PanelSection>
-      <Toolbar
-        left={<span className="type-meta">{t('search:novel.totalResults', { count: data.total })}</span>}
-        right={
-          <>
-            <ShareToCommunityButton
-              postData={{
-                postType: 'novel',
-                title: data.novels[0]?.title || data.keyword,
-                coverImage: data.novels[0]?.cover ? getProxyImageUrl(data.novels[0].cover) : '',
-                contentData: JSON.stringify({ keyword: data.keyword, novels: data.novels }),
-              }}
-              isAuthenticated={isAuthenticated}
-              onLoginRequired={onLoginRequired}
-              size="small"
-            />
-            {onRefresh ? (
-              <IconAction icon={<RefreshCw className="h-3.5 w-3.5" />} label={t('search:novel.refresh')} onClick={onRefresh} />
-            ) : null}
-          </>
-        }
-      />
-
-      <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
-        {zxcsError ? <Notice tone="warning" className="mb-3">{t('search:novel.zxcsError', { error: zxcsError })}</Notice> : null}
-        {qishuError ? <Notice tone="warning" className="mb-3">{t('search:novel.qishuError', { error: qishuError })}</Notice> : null}
-
-        {list.length === 0 && !zxcsError && !qishuError ? (
-          <EmptyBlock icon={<BookOpen className="h-7 w-7" />} title={t('search:novel.empty')} className="bg-transparent" />
-        ) : (
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {paged.map((item) => (
-              <NovelItemCard
-                key={item.id}
-                item={item}
-                isAuthenticated={isAuthenticated}
-                isFavorited={isFavorited(item.id)}
-                isProxyEnabled={isProxyEnabled}
-                onToggleFavorite={(novel) => onToggleFavorite?.(novel)}
-              />
-            ))}
-          </div>
-        )}
-
-        <Pagination
-          page={localPage}
-          totalPages={totalPages}
-          onChange={setLocalPage}
-          prevLabel={t('search:novel.prevPage')}
-          nextLabel={t('search:novel.nextPage')}
-        />
-
-        {onPageChange && data.hasMore ? (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => onPageChange(data.page + 1)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg px-3 text-[11px] text-primary-600 transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
-            >
-              {t('search:novel.loadMore')}
-              <ExternalLink className="h-3 w-3" />
-            </button>
-          </div>
-        ) : null}
+    <ResultPanelShell
+      summary={t('search:novel.totalResults', { count: data.total })}
+      actions={
+        <>
+          <ShareToCommunityButton
+            postData={{
+              postType: 'novel',
+              title: data.novels[0]?.title || data.keyword,
+              coverImage: data.novels[0]?.cover ? getProxyImageUrl(data.novels[0].cover) : '',
+              contentData: JSON.stringify({ keyword: data.keyword, novels: data.novels }),
+            }}
+            isAuthenticated={isAuthenticated}
+            onLoginRequired={onLoginRequired}
+            size="small"
+          />
+          {onRefresh ? (
+            <IconAction icon={<RefreshCw className="h-3.5 w-3.5" />} label={t('search:novel.refresh')} onClick={onRefresh} />
+          ) : null}
+        </>
+      }
+      notices={
+        <>
+          {zxcsError ? <Notice tone="warning" className="mb-3">{t('search:novel.zxcsError', { error: zxcsError })}</Notice> : null}
+          {qishuError ? <Notice tone="warning" className="mb-3">{t('search:novel.qishuError', { error: qishuError })}</Notice> : null}
+        </>
+      }
+      isEmpty={list.length === 0 && !zxcsError && !qishuError}
+      empty={<EmptyBlock icon={<BookOpen className="h-7 w-7" />} title={t('search:novel.empty')} className="bg-transparent" />}
+      pagination={{
+        page: localPage,
+        totalPages,
+        onChange: setLocalPage,
+        prevLabel: t('search:novel.prevPage'),
+        nextLabel: t('search:novel.nextPage'),
+      }}
+      onLoadMore={onPageChange && data.hasMore ? () => onPageChange(data.page + 1) : undefined}
+      loadMoreLabel={t('search:novel.loadMore')}
+    >
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {paged.map((item) => (
+          <NovelItemCard
+            key={item.id}
+            item={item}
+            isAuthenticated={isAuthenticated}
+            isFavorited={isFavorited(item.id)}
+            isProxyEnabled={isProxyEnabled}
+            onToggleFavorite={(novel) => onToggleFavorite?.(novel)}
+          />
+        ))}
       </div>
-    </PanelSection>
+    </ResultPanelShell>
   );
 };

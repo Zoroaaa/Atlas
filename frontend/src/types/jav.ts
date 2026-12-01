@@ -64,6 +64,10 @@ export interface JavTop250Entry {
   rank: number;
   score?: string;
   url?: string;
+  /** 相对上一期名次变化：正数=上升，负数=下降；无可比快照时不返回 */
+  change?: number;
+  /** 上一期未上榜 */
+  isNew?: boolean;
 }
 
 export interface JavTop250 {

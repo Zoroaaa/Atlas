@@ -5,7 +5,7 @@
  */
 
 import { Hono } from 'hono';
-import { Env, User } from '@/types';
+import { Env } from '@/types';
 import {
   error,
   generateId,
@@ -22,6 +22,13 @@ import { ConfigService } from '@/services';
 import { issueOAuthLoginCode } from '@/services/oauth-login';
 import { resolveOAuthUsername } from '@/services/oauth-username';
 import { checkMultiLevelRateLimit, registerRateLimitKey, REGISTER_IP_LIMITS } from '@/utils/rate-limit';
+import {
+  findUserByOAuthId,
+  findUserWithRoleByEmail,
+  linkOAuthAccount,
+  insertOAuthUser,
+  findUserWithRoleById,
+} from '@/repositories/user-repository';
 
 export const googleOAuthRoutes = new Hono<{ Bindings: Env }>();
 
@@ -206,33 +213,22 @@ googleOAuthRoutes.get('/google/callback', async (c) => {
     const userAgent = c.req.header('User-Agent') || '';
 
     // Step 3: 查找或创建本地用户（先按 google_id，再按 email）
-    let user = await c.env.DB.prepare(
-      `SELECT u.*, r.name as role_name, r.display_name as role_display_name
-       FROM users u
-       LEFT JOIN roles r ON u.role_id = r.id
-       WHERE u.google_id = ?`
-    )
-      .bind(googleId)
-      .first<User & { role_name?: string; role_display_name?: string }>();
+    let user = await findUserByOAuthId(c.env.DB, 'google', googleId);
 
     if (!user) {
       // 尝试通过邮箱关联已有账号
-      user = await c.env.DB.prepare(
-        `SELECT u.*, r.name as role_name, r.display_name as role_display_name
-         FROM users u
-         LEFT JOIN roles r ON u.role_id = r.id
-         WHERE u.email = ?`
-      )
-        .bind(email)
-        .first<User & { role_name?: string; role_display_name?: string }>();
+      user = await findUserWithRoleByEmail(c.env.DB, email);
 
       if (user) {
         // 邮箱命中已有账号即视为同一人，补绑 google_id 后下次可直接命中
-        await c.env.DB.prepare(
-          'UPDATE users SET google_id = ?, google_username = ?, updated_at = ? WHERE id = ?'
-        )
-          .bind(googleId, gUser.name || gUser.given_name, Date.now(), user.id)
-          .run();
+        await linkOAuthAccount(
+          c.env.DB,
+          'google',
+          googleId,
+          gUser.name || gUser.given_name,
+          user.id,
+          Date.now()
+        );
       }
     }
 
@@ -269,26 +265,15 @@ googleOAuthRoutes.get('/google/callback', async (c) => {
       const randomPasswordHash = await hashPassword(generateId() + generateId());
 
       // 只建用户；会话在 code 兑换时创建（URL 中不再出现长期 token）
-      await c.env.DB.prepare(`
-        INSERT INTO users
-          (id, username, email, password_hash, google_id, google_username,
-           created_at, updated_at, settings, is_active, last_login, login_count, email_verified)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        userId,
+      await insertOAuthUser(c.env.DB, 'google', {
+        id: userId,
         username,
         email,
-        randomPasswordHash,
-        googleId,
-        gUser.name || gUser.given_name,
+        passwordHash: randomPasswordHash,
+        oauthId: googleId,
+        oauthUsername: gUser.name || gUser.given_name,
         now,
-        now,
-        JSON.stringify({}),
-        1,
-        now,
-        1,
-        1 // Google 已验证邮箱视为已验证
-      ).run();
+      });
 
       await logUserAction(
         c.env,
@@ -299,14 +284,7 @@ googleOAuthRoutes.get('/google/callback', async (c) => {
       );
 
       // 建号后需要带出角色信息，重新查一次
-      user = await c.env.DB.prepare(
-        `SELECT u.*, r.name as role_name, r.display_name as role_display_name
-         FROM users u
-         LEFT JOIN roles r ON u.role_id = r.id
-         WHERE u.id = ?`
-      )
-        .bind(userId)
-        .first<User & { role_name?: string; role_display_name?: string }>();
+      user = await findUserWithRoleById(c.env.DB, userId);
     }
 
     if (!user) {
