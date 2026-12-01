@@ -71,8 +71,8 @@ export interface FollowFeedSearchData {
   pageSize: number;
 }
 
-/** 内容订阅类型：关键词 / 系列 / 制作商 */
-export type ContentSubscriptionKind = 'keyword' | 'series' | 'publisher';
+/** 关键词订阅；系列/制作商等实体订阅走关注 */
+export type ContentSubscriptionKind = 'keyword';
 
 export interface ContentSubscription {
   id: string;

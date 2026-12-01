@@ -52,6 +52,9 @@ npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put MAILTRAP_API_TOKEN
 npx wrangler secret put BREVO_API_KEY
 npx wrangler secret put RANKINGS_IMPORT_SECRET
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put VAPID_SUBJECT
 ```
 
 | 变量 | 必填 | 说明 |
@@ -65,8 +68,27 @@ npx wrangler secret put RANKINGS_IMPORT_SECRET
 | `BREVO_API_KEY` | 否 | Brevo Transactional Email API Key；配置后作为邮件服务商之一参与优先级排队 |
 | `RANKINGS_IMPORT_SECRET` | 否 | 机器同步共享密钥：JavDB 榜单导入（`/api/internal/rankings/import`）与关注动态即将发售（`/api/internal/follows/*`） |
 | `TMDB_API_KEY` | 否 | TMDB 影视元数据增强；不配置时回退到搜索源聚合结果 |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | 否 | Web Push 的 VAPID 密钥对（base64url 原始值）；两者都配置后浏览器推送才可用 |
+| `VAPID_SUBJECT` | 否 | VAPID 联系地址，`mailto:` 或 `https:`；缺省回退站点地址 |
 
 > 搜索源以 D1 `search_sources` 为准，不需要 DMM/FANZA 的 API Key。
+
+### Web Push（可选）
+
+VAPID 是 Web Push 的服务端身份密钥对：浏览器订阅时携带公钥，服务端每次推送用私钥签名。**不配置时应用完全正常**，只是「通知设置」里不会出现浏览器推送入口，站内通知与邮件不受影响。
+
+生成密钥（Node 18+，P-256 / base64url 原始值）：
+
+```bash
+node -e "const s=crypto.subtle,b=x=>Buffer.from(x).toString('base64url');s.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']).then(async k=>{const j=await s.exportKey('jwk',k.privateKey);console.log('public:',b(await s.exportKey('raw',k.publicKey)));console.log('private:',j.d)})"
+```
+
+把输出的两行分别写入 `VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`；`VAPID_SUBJECT` 建议填 `mailto:你的邮箱`。要求：
+
+- 公钥必须是 **65 字节未压缩点**的 base64url，私钥必须是 **32 字节** base64url，不是 PEM/PKCS8。
+- 只写在 Cloudflare Secrets（生产）或 `backend/.dev.vars`（本地），不要写入 `wrangler.toml`。
+- 前端只在 HTTPS 下可订阅；iOS 需要先「添加到主屏幕」（16.4+）。
+- 推送端点返回 404/410 时会自动删除失效订阅，401/403 只记日志（通常是密钥配置错误）。
 
 ### 邮件服务商（Cloudflare / Resend / Mailtrap / Brevo）
 

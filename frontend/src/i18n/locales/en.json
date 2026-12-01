@@ -4011,25 +4011,19 @@
     "upstreamError": "Actress data source is unavailable, please try again later",
     "operationFailed": "Something went wrong, please try again",
     "subs": {
-      "title": "Content subscriptions",
-      "desc": "Subscribe to a keyword, series, or publisher and get notified when the library gets new matches.",
-      "kindLabel": "Subscription type",
-      "placeholder": "Keyword, series, or publisher name",
+      "title": "Keyword subscriptions",
+      "desc": "Subscribe to a keyword and get notified when the library gets new works whose title, tags, or code match. Use Manage Follows below for actress, series, publisher, and other entity subscriptions.",
+      "placeholder": "Keyword such as a title, tag, or code",
       "add": "Add subscription",
-      "empty": "No content subscriptions yet",
+      "empty": "No keyword subscriptions yet",
       "remove": "Delete subscription",
       "lastChecked": "Last checked: {{time}}",
       "neverChecked": "Not checked yet",
       "added": "Subscribed to “{{label}}”",
-      "alreadyExists": "You already subscribed to this",
+      "alreadyExists": "You already subscribed to this keyword",
       "addFailed": "Couldn't add the subscription, please try again",
-      "limitReached": "Subscription limit reached",
-      "removed": "Subscription removed",
-      "kinds": {
-        "keyword": "Keyword",
-        "series": "Series",
-        "publisher": "Publisher"
-      }
+      "limitReached": "Keyword subscription limit reached",
+      "removed": "Subscription removed"
     },
     "mgr": {
       "title": "Manage Follows",
@@ -4128,7 +4122,7 @@
         "community": "Community",
         "feedback": "Feedback",
         "site": "Announcements",
-        "content": "Content subscriptions"
+        "content": "Keyword subscriptions"
       },
       "typeNewWork": "New releases from actresses I follow",
       "typeNewWorkDesc": "Notify me when an actress I follow gets a new title on JavBus",
@@ -4144,8 +4138,8 @@
       "typeFeedbackReplyDesc": "Notify me when an admin replies to my feedback or changes its status",
       "typeSiteAnnouncement": "Site announcements",
       "typeSiteAnnouncementDesc": "Notify me when an admin publishes an announcement",
-      "typeContentSubscription": "New results for my subscriptions",
-      "typeContentSubscriptionDesc": "Notify me when the library gets new content matching a keyword, series, or publisher I subscribed to",
+      "typeContentSubscription": "New results for my keywords",
+      "typeContentSubscriptionDesc": "Notify me when the library gets new works whose title, tags, or code match one of my keywords",
       "muteHint": "To stop alerts for one actress, mute her in My Follows — it applies to both in-app and email.",
       "emailManagedElsewhere": "Emails for this type are sent separately with the reply; this only controls in-app alerts.",
       "hideDetails": "Hide details in emails",
@@ -4907,24 +4901,24 @@
         ]
       },
       "content-subscriptions": {
-        "title": "Keyword / series / publisher subscriptions",
-        "summary": "Subscribe to a keyword, series, or publisher and get notified when the library gets matching new content.",
+        "title": "Keyword subscriptions",
+        "summary": "Subscribe to a keyword and get notified when the library gets new works whose title, tags, or code match.",
         "features": [
-          "Three types: keyword, series, and publisher.",
-          "Keywords and series match titles, tags, and codes; publishers only match the publisher field.",
+          "Matches work titles, tags, and codes across JAV, anime, movie, manga, and novel.",
           "Each subscription is checked once every 24 hours and merged into one alert per day.",
-          "New subscriptions start from now, so past content is not pushed at once."
+          "New subscriptions start from now, so past content is not pushed at once.",
+          "Use Follow for actress, director, publisher, series, and tag subscriptions; the two do not overlap."
         ],
         "steps": [
           "Open Manage Follows.",
-          "Pick a subscription type and enter a keyword, series, or publisher name.",
+          "Enter part of a work title, tag, or code under Keyword subscriptions.",
           "Click Add subscription.",
           "Mute an entry with the bell icon, or delete it when no longer needed."
         ],
         "caveats": [
           "Matching only covers content already in the library; works not indexed by any source will not trigger alerts.",
           "In-app alerts follow the subscription switch; email and browser push follow your notification settings.",
-          "You can subscribe to up to 50 items."
+          "You can subscribe to up to 50 keywords."
         ]
       },
       "push-notifications": {

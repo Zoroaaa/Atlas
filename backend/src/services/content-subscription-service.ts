@@ -1,5 +1,8 @@
 /**
- * 内容订阅检查：每小时把到期订阅与本地库新记录做一次匹配并发出通知。
+ * 关键词订阅检查：每小时把到期订阅与本地库新记录做一次匹配并发出通知。
+ *
+ * 与关注（user_follows）的分工：关注负责女优/导演/制作商/系列/标签等实体，
+ * 由外部源跟踪；这里只做「本地库自由文本关键词」这一种能力，不重复实体订阅。
  *
  * 约束：
  * - 每条订阅 24 小时检查一次；命中窗口是 first_seen_at > last_checked_at，
@@ -35,7 +38,6 @@ export async function runContentSubscriptionCheck(
     try {
       const since = subscription.last_checked_at || subscription.created_at;
       const records = await matchNewDataRecords(db, {
-        kind: subscription.kind,
         value: subscription.value,
         since,
         limit: CONTENT_SUBSCRIPTION.MATCH_LIMIT,

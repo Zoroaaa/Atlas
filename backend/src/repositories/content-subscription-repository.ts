@@ -1,12 +1,15 @@
 /**
- * 关键词 / 系列 / 制作商订阅的数据访问层。
+ * 关键词订阅的数据访问层（本地库自由文本提醒）。
  *
- * 约束：所有读写必须带 user_id；匹配基于 data_records 的 title/tags/publisher，
- * 时间窗口用 first_seen_at > last_checked_at，保证每条记录只触发一次提醒。
+ * 约束：
+ * - 只处理 kind='keyword'；系列/制作商等实体订阅统一走 user_follows，
+ *   避免同一类需求存在两套并行逻辑。0011 的 CHECK 仍保留三个值以兼容已建表，
+ *   但这里所有查询都限定 kind='keyword'，历史其它类型的行不会被读取或处理。
+ * - 匹配基于 data_records 的 title/tags/code，时间窗口用 first_seen_at > last_checked_at。
  */
 import { escapeLikePattern } from '@/utils/sql';
 
-export type ContentSubscriptionKind = 'keyword' | 'series' | 'publisher';
+export type ContentSubscriptionKind = 'keyword';
 
 export interface ContentSubscriptionRow {
   id: string;
@@ -35,7 +38,7 @@ export async function listContentSubscriptions(
   const rows = await db
     .prepare(
       `SELECT id, user_id, kind, value, label, notify_in_app, created_at, last_checked_at
-       FROM content_subscriptions WHERE user_id = ? ORDER BY created_at DESC`
+       FROM content_subscriptions WHERE user_id = ? AND kind = 'keyword' ORDER BY created_at DESC`
     )
     .bind(userId)
     .all<ContentSubscriptionRow>();
@@ -45,7 +48,7 @@ export async function listContentSubscriptions(
 /** 用户订阅数量，用于上限校验 */
 export async function countContentSubscriptions(db: D1Database, userId: string): Promise<number> {
   const row = await db
-    .prepare('SELECT COUNT(*) AS count FROM content_subscriptions WHERE user_id = ?')
+    .prepare("SELECT COUNT(*) AS count FROM content_subscriptions WHERE user_id = ? AND kind = 'keyword'")
     .bind(userId)
     .first<{ count: number }>();
   return row?.count ?? 0;
@@ -55,15 +58,14 @@ export async function countContentSubscriptions(db: D1Database, userId: string):
 export async function findContentSubscription(
   db: D1Database,
   userId: string,
-  kind: ContentSubscriptionKind,
   value: string
 ): Promise<ContentSubscriptionRow | null> {
   return db
     .prepare(
       `SELECT id, user_id, kind, value, label, notify_in_app, created_at, last_checked_at
-       FROM content_subscriptions WHERE user_id = ? AND kind = ? AND value = ?`
+       FROM content_subscriptions WHERE user_id = ? AND kind = 'keyword' AND value = ?`
     )
-    .bind(userId, kind, value)
+    .bind(userId, value)
     .first<ContentSubscriptionRow>();
 }
 
@@ -117,7 +119,7 @@ export async function listDueContentSubscriptions(
     .prepare(
       `SELECT id, user_id, kind, value, label, notify_in_app, created_at, last_checked_at
        FROM content_subscriptions
-       WHERE last_checked_at <= ?
+       WHERE kind = 'keyword' AND last_checked_at <= ?
        ORDER BY last_checked_at ASC
        LIMIT ?`
     )
@@ -136,32 +138,27 @@ export async function markContentSubscriptionChecked(
 }
 
 /**
- * 在本地库里查找订阅窗口内的新记录。
- * keyword/series 命中标题、标签或番号；publisher 只命中发行商字段。
+ * 在本地库里查找订阅窗口内的新作品。
+ * 只匹配作品记录（排除 actress 等实体记录），避免关键词命中人名时提醒「新内容」。
  */
 export async function matchNewDataRecords(
   db: D1Database,
-  opts: { kind: ContentSubscriptionKind; value: string; since: number; limit: number }
+  opts: { value: string; since: number; limit: number }
 ): Promise<NewDataRecordRow[]> {
   const pattern = `%${escapeLikePattern(opts.value)}%`;
-  const where =
-    opts.kind === 'publisher'
-      ? `publisher LIKE ? ESCAPE '\\'`
-      : `(title LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\')`;
-  // 绑定顺序必须与 SQL 一致：first_seen_at 在 LIKE 条件之前，LIMIT 在最后
-  const bindings: unknown[] = opts.kind === 'publisher'
-    ? [opts.since, pattern, opts.limit]
-    : [opts.since, pattern, pattern, pattern, opts.limit];
 
   const rows = await db
     .prepare(
       `SELECT record_type, code, title, cover, first_seen_at
        FROM data_records
-       WHERE status = 'active' AND first_seen_at > ? AND ${where}
+       WHERE status = 'active'
+         AND record_type IN ('jav', 'anime', 'movie', 'manga', 'novel')
+         AND first_seen_at > ?
+         AND (title LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\')
        ORDER BY first_seen_at DESC
        LIMIT ?`
     )
-    .bind(...bindings)
+    .bind(opts.since, pattern, pattern, pattern, opts.limit)
     .all<NewDataRecordRow>();
   return rows.results || [];
 }

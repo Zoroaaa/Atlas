@@ -13,16 +13,15 @@ import {
 import { followApi } from '@/services/api';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { formatRelativeTime } from '@/utils/relativeTime';
-import type { ContentSubscriptionKind } from '@/types';
 
-const SUBSCRIPTION_KINDS: ContentSubscriptionKind[] = ['keyword', 'series', 'publisher'];
-
-/** 关键词 / 系列 / 制作商订阅：本地库出现新内容时提醒 */
+/**
+ * 关键词订阅：本地库出现匹配的新作品时提醒。
+ * 女优/导演/制作商/系列/标签等实体订阅统一在下方「我的关注」里完成，这里不重复提供。
+ */
 const SubscriptionManager: React.FC = () => {
   const { t, i18n } = useTranslation(['follow']);
   const { data } = useContentSubscriptions();
   const { add, setNotify, remove } = useContentSubscriptionActions();
-  const [kind, setKind] = useState<ContentSubscriptionKind>('keyword');
   const [value, setValue] = useState('');
 
   const subscriptions = data?.subscriptions ?? [];
@@ -31,7 +30,7 @@ const SubscriptionManager: React.FC = () => {
   const handleAdd = () => {
     const next = value.trim();
     if (!next) return;
-    add.mutate({ kind, value: next, label: next }, { onSuccess: () => setValue('') });
+    add.mutate({ kind: 'keyword', value: next, label: next }, { onSuccess: () => setValue('') });
   };
 
   return (
@@ -40,16 +39,6 @@ const SubscriptionManager: React.FC = () => {
       <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">{t('follow:subs.desc')}</p>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-        <select
-          value={kind}
-          onChange={(e) => setKind(e.target.value as ContentSubscriptionKind)}
-          aria-label={t('follow:subs.kindLabel')}
-          className="rounded-lg border border-surface-300 bg-white px-3 py-2 text-sm text-surface-900 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-100"
-        >
-          {SUBSCRIPTION_KINDS.map((item) => (
-            <option key={item} value={item}>{t(`follow:subs.kinds.${item}`)}</option>
-          ))}
-        </select>
         <div className="flex-1">
           <Input
             value={value}
@@ -75,7 +64,6 @@ const SubscriptionManager: React.FC = () => {
         <ul className="mt-4 divide-y divide-surface-100 dark:divide-surface-800">
           {subscriptions.map((item) => (
             <li key={item.id} className="flex items-center gap-3 py-3">
-              <Chip tone="neutral" size="xs">{t(`follow:subs.kinds.${item.kind}`)}</Chip>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-surface-900 dark:text-surface-100">{item.label}</p>
                 <p className="mt-0.5 text-xs text-surface-500">

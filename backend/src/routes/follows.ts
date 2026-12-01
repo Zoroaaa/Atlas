@@ -37,7 +37,6 @@ import {
   insertContentSubscription,
   listContentSubscriptions,
   updateContentSubscriptionNotify,
-  type ContentSubscriptionKind,
   type ContentSubscriptionRow,
 } from '@/repositories/content-subscription-repository';
 
@@ -165,13 +164,9 @@ followRoutes.post('/', async (c) => {
   }
 });
 
-// ── 关键词 / 系列 / 制作商订阅 ───────────────────────────
+// ── 关键词订阅（实体订阅统一走关注） ─────────────────────
 
-const SUBSCRIPTION_KINDS: ContentSubscriptionKind[] = ['keyword', 'series', 'publisher'];
-
-function isSubscriptionKind(value: unknown): value is ContentSubscriptionKind {
-  return typeof value === 'string' && (SUBSCRIPTION_KINDS as string[]).includes(value);
-}
+const KEYWORD_SUBSCRIPTION_KIND = 'keyword' as const;
 
 const subscriptionItem = (row: ContentSubscriptionRow) => ({
   id: row.id,
@@ -183,7 +178,7 @@ const subscriptionItem = (row: ContentSubscriptionRow) => ({
   lastCheckedAt: row.last_checked_at,
 });
 
-/** 我的内容订阅列表 */
+/** 我的关键词订阅列表 */
 followRoutes.get('/subscriptions', async (c) => {
   const user = c.get('user');
   try {
@@ -198,23 +193,27 @@ followRoutes.get('/subscriptions', async (c) => {
   }
 });
 
-/** 新建订阅：同类型同值重复提交时直接返回已有记录 */
+/**
+ * 新建关键词订阅：同值重复提交直接返回已有记录。
+ * 系列/制作商等实体订阅已由关注（user_follows）承载，这里不再接受；
+ * 保留 kind 字段只为兼容旧前端缓存，值只能是 keyword。
+ */
 followRoutes.post('/subscriptions', async (c) => {
   const user = c.get('user');
 
   try {
     const body = await c.req.json<{ kind?: unknown; value?: unknown; label?: unknown }>()
       .catch(() => ({} as Record<string, unknown>));
-    if (!isSubscriptionKind(body.kind)) {
-      return c.json(error('VALIDATION_ERROR', '订阅类型无效'), 400);
+    if (body.kind !== undefined && body.kind !== KEYWORD_SUBSCRIPTION_KIND) {
+      return c.json(error('VALIDATION_ERROR', '系列与制作商请在「关注」里订阅'), 400);
     }
     const value = typeof body.value === 'string' ? body.value.trim().slice(0, 50) : '';
-    if (!value) return c.json(error('VALIDATION_ERROR', '请输入订阅内容'), 400);
+    if (!value) return c.json(error('VALIDATION_ERROR', '请输入关键词'), 400);
     const label = typeof body.label === 'string' && body.label.trim()
       ? body.label.trim().slice(0, 60)
       : value;
 
-    const existing = await findContentSubscription(c.env.DB, user.userId, body.kind, value);
+    const existing = await findContentSubscription(c.env.DB, user.userId, value);
     if (existing) {
       return c.json(success({ subscription: subscriptionItem(existing), alreadySubscribed: true }));
     }
@@ -222,7 +221,7 @@ followRoutes.post('/subscriptions', async (c) => {
     const count = await countContentSubscriptions(c.env.DB, user.userId);
     if (count >= CONTENT_SUBSCRIPTION.MAX_PER_USER) {
       return c.json(
-        error('SUBSCRIPTION_LIMIT', `最多订阅 ${CONTENT_SUBSCRIPTION.MAX_PER_USER} 个内容`),
+        error('SUBSCRIPTION_LIMIT', `最多订阅 ${CONTENT_SUBSCRIPTION.MAX_PER_USER} 个关键词`),
         400
       );
     }
@@ -232,7 +231,7 @@ followRoutes.post('/subscriptions', async (c) => {
     await insertContentSubscription(c.env.DB, {
       id,
       userId: user.userId,
-      kind: body.kind,
+      kind: KEYWORD_SUBSCRIPTION_KIND,
       value,
       label,
       now,
@@ -241,7 +240,7 @@ followRoutes.post('/subscriptions', async (c) => {
     return c.json(success({
       subscription: {
         id,
-        kind: body.kind,
+        kind: KEYWORD_SUBSCRIPTION_KIND,
         value,
         label,
         notifyInApp: true,
