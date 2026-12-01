@@ -11,11 +11,11 @@ import { upsertWorksToLibrary } from '@/services/library-writer';
 
 const JAVBUS_BASE = 'https://www.javbus.com';
 
-/** 关注对象类型：女优沿用原有逻辑，其余为 JavBus 实体列表页 */
-export type FollowEntityType = 'actress' | 'director' | 'studio' | 'label' | 'series' | 'tag';
+/** 关注对象类型：女优、JavBus 实体，以及动漫番剧（Bangumi）与剧集（TMDB TV） */
+export type FollowEntityType = 'actress' | 'director' | 'studio' | 'label' | 'series' | 'tag' | 'anime' | 'tv';
 
 export const FOLLOW_ENTITY_TYPES: FollowEntityType[] = [
-  'actress', 'director', 'studio', 'label', 'series', 'tag',
+  'actress', 'director', 'studio', 'label', 'series', 'tag', 'anime', 'tv',
 ];
 
 /**
@@ -76,10 +76,124 @@ export async function fetchEntityWorks(path: string): Promise<JavItem[]> {
   return parseGrid(html, 'javbus-entity');
 }
 
+interface BgmEpisodeResponse {
+  data?: Array<{
+    id: number;
+    sort: number;
+    ep?: number;
+    name?: string;
+    name_cn?: string;
+    airdate?: string;
+  }>;
+}
+
+/** 获取 Bangumi 番剧已播/定档正片剧集列表（用于追番新作检测） */
+export async function fetchAnimeEpisodes(subjectId: string, cover?: string): Promise<JavItem[]> {
+  const url = `https://api.bgm.tv/v0/subjects/${encodeURIComponent(subjectId)}/episodes?type=0&limit=100`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent': 'Atlas/1.0 (https://github.com/Zoroaaa/Atlas)',
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!resp.ok) throw new Error(`Bangumi API HTTP ${resp.status}`);
+  const json = (await resp.json()) as BgmEpisodeResponse;
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (json.data || [])
+    .filter((ep) => !ep.airdate || ep.airdate <= today)
+    .map((ep) => {
+      const epNum = ep.ep ?? ep.sort;
+      const epTitle = (ep.name_cn || ep.name || '').trim();
+      const label = epTitle ? `第 ${epNum} 话 ${epTitle}` : `第 ${epNum} 话`;
+      return {
+        code: `bgm:${subjectId}:ep:${epNum}`,
+        title: label,
+        cover,
+        date: ep.airdate || undefined,
+        source: 'bangumi',
+      };
+    });
+}
+
+interface TmdbTvDetailResponse {
+  poster_path?: string | null;
+  last_episode_to_air?: {
+    season_number?: number;
+    episode_number?: number;
+    name?: string;
+    air_date?: string;
+    still_path?: string | null;
+  } | null;
+}
+
+interface TmdbSeasonResponse {
+  episodes?: Array<{
+    season_number: number;
+    episode_number: number;
+    name?: string;
+    air_date?: string;
+    still_path?: string | null;
+  }>;
+}
+
+/** 获取 TMDB 剧集最新一季已播剧集列表（用于追剧更新检测） */
+export async function fetchTmdbTvEpisodes(
+  tvId: string,
+  tmdbApiKey: string | undefined,
+  fallbackCover?: string
+): Promise<JavItem[]> {
+  if (!tmdbApiKey) throw new Error('TMDB_API_KEY 未配置');
+
+  const detailUrl = `https://api.themoviedb.org/3/tv/${encodeURIComponent(tvId)}?api_key=${encodeURIComponent(tmdbApiKey)}&language=zh-CN`;
+  const detailResp = await fetch(detailUrl, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!detailResp.ok) throw new Error(`TMDB API HTTP ${detailResp.status}`);
+  const detail = (await detailResp.json()) as TmdbTvDetailResponse;
+  const poster = detail.poster_path ? `https://image.tmdb.org/t/p/w342${detail.poster_path}` : fallbackCover;
+  const latestSeason = detail.last_episode_to_air?.season_number;
+
+  if (typeof latestSeason !== 'number') {
+    return [];
+  }
+
+  const seasonUrl = `https://api.themoviedb.org/3/tv/${encodeURIComponent(tvId)}/season/${latestSeason}?api_key=${encodeURIComponent(tmdbApiKey)}&language=zh-CN`;
+  const seasonResp = await fetch(seasonUrl, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!seasonResp.ok) throw new Error(`TMDB Season API HTTP ${seasonResp.status}`);
+  const seasonData = (await seasonResp.json()) as TmdbSeasonResponse;
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (seasonData.episodes || [])
+    .filter((ep) => !ep.air_date || ep.air_date <= today)
+    .map((ep) => {
+      const s = String(ep.season_number).padStart(2, '0');
+      const e = String(ep.episode_number).padStart(2, '0');
+      const epName = (ep.name || '').trim();
+      return {
+        code: `tmdb:tv:${tvId}:S${s}E${e}`,
+        title: epName ? `S${s}E${e} ${epName}` : `S${s}E${e}`,
+        cover: ep.still_path ? `https://image.tmdb.org/t/p/w300${ep.still_path}` : poster,
+        date: ep.air_date || undefined,
+        source: 'tmdb',
+      };
+    });
+}
+
 interface WatchRow {
   key: string;
   name: string;
+  avatar: string | null;
   baseline_done: number;
+}
+
+export interface SyncWatchOptions {
+  tmdbApiKey?: string;
 }
 
 export interface SyncResult {
@@ -88,10 +202,10 @@ export interface SyncResult {
   newCount: number;
 }
 
-/** 抓取一位女优并落库；发现新作时通知所有开启了站内提醒的关注者 */
-export async function syncWatch(db: D1Database, key: string): Promise<SyncResult> {
+/** 抓取一位关注对象并落库；发现新作时通知所有开启了站内提醒的关注者 */
+export async function syncWatch(db: D1Database, key: string, options: SyncWatchOptions = {}): Promise<SyncResult> {
   const watch = await db
-    .prepare('SELECT key, name, baseline_done FROM actress_watch WHERE key = ?')
+    .prepare('SELECT key, name, avatar, baseline_done FROM actress_watch WHERE key = ?')
     .bind(key)
     .first<WatchRow>();
   if (!watch) return { ok: false, baseline: false, newCount: 0 };
@@ -99,11 +213,20 @@ export async function syncWatch(db: D1Database, key: string): Promise<SyncResult
   const now = Date.now();
   const entityType = entityTypeFromKey(key);
   if (!entityType) return { ok: false, baseline: false, newCount: 0 };
+  const isJavType = entityType !== 'anime' && entityType !== 'tv';
   let works: JavItem[];
   try {
-    works = entityType === 'actress'
-      ? await fetchStarWorks(key)
-      : await fetchEntityWorks(entityPathFromKey(key)!);
+    if (entityType === 'actress') {
+      works = await fetchStarWorks(key);
+    } else if (entityType === 'anime') {
+      const subjectId = key.slice('anime:'.length);
+      works = await fetchAnimeEpisodes(subjectId, watch.avatar ?? undefined);
+    } else if (entityType === 'tv') {
+      const tvId = key.slice('tv:'.length);
+      works = await fetchTmdbTvEpisodes(tvId, options.tmdbApiKey, watch.avatar ?? undefined);
+    } else {
+      works = await fetchEntityWorks(entityPathFromKey(key)!);
+    }
   } catch (err) {
     console.error(`[follow] fetch star ${key} failed:`, err);
     await db
@@ -146,28 +269,30 @@ export async function syncWatch(db: D1Database, key: string): Promise<SyncResult
     .bind(now, now, key)
     .run();
 
-  // 顺便把拉到的作品写进本地库（含已知作品：补齐此前缺失的条目）；失败不影响检测
-  try {
-    const sourcePath = entityType === 'actress'
-      ? `/star/${encodeURIComponent(key)}`
-      : entityPathFromKey(key);
-    await upsertWorksToLibrary(db, works, {
-      sourceName: 'JavBus',
-      sourceType: 'info',
-      sourceData: {
-        via: 'follow',
-        entityType,
-        entity: watch.name,
-        entityKey: key,
-        entityPath: sourcePath,
-      },
-      // 用关注对象页做归属：已入库作品也能建立「女优/导演/厂商/系列」关系
-      attributionUrl: sourcePath ? `https://www.javbus.com${sourcePath}` : undefined,
-      actorNames: entityType === 'actress' ? [watch.name] : undefined,
-      now,
-    });
-  } catch (err) {
-    console.error(`[follow] save works to library failed for ${key}:`, err);
+  // 仅 JAV 关注对象把拉到的作品写进本地库（动漫/剧集单集不写入 JAV 作品库）
+  if (isJavType) {
+    try {
+      const sourcePath = entityType === 'actress'
+        ? `/star/${encodeURIComponent(key)}`
+        : entityPathFromKey(key);
+      await upsertWorksToLibrary(db, works, {
+        sourceName: 'JavBus',
+        sourceType: 'info',
+        sourceData: {
+          via: 'follow',
+          entityType,
+          entity: watch.name,
+          entityKey: key,
+          entityPath: sourcePath,
+        },
+        // 用关注对象页做归属：已入库作品也能建立「女优/导演/厂商/系列」关系
+        attributionUrl: sourcePath ? `https://www.javbus.com${sourcePath}` : undefined,
+        actorNames: entityType === 'actress' ? [watch.name] : undefined,
+        now,
+      });
+    } catch (err) {
+      console.error(`[follow] save works to library failed for ${key}:`, err);
+    }
   }
 
   const baseline = watch.baseline_done === 0;
@@ -242,7 +367,7 @@ async function notifyFollowers(db: D1Database, watch: WatchRow, fresh: JavItem[]
 }
 
 /** 定时任务：检查最久没检查的一批（有关注者的）关注对象，失败按指数退避 */
-export async function runWatchCheck(db: D1Database): Promise<{ checked: number; failed: number }> {
+export async function runWatchCheck(db: D1Database, tmdbApiKey?: string): Promise<{ checked: number; failed: number }> {
   const due = await db
     .prepare(
       `SELECT w.key FROM actress_watch w
@@ -260,7 +385,7 @@ export async function runWatchCheck(db: D1Database): Promise<{ checked: number; 
   // 5 个一批并发抓取，批间等待 10 秒：一轮 20 个拆成 4 批，避免瞬时打满 JavBus
   for (let i = 0; i < keys.length; i += FOLLOW.WATCH_GROUP_SIZE) {
     const group = keys.slice(i, i + FOLLOW.WATCH_GROUP_SIZE);
-    const results = await Promise.allSettled(group.map((key) => syncWatch(db, key)));
+    const results = await Promise.allSettled(group.map((key) => syncWatch(db, key, { tmdbApiKey })));
     for (const r of results) {
       if (r.status === 'rejected' || !r.value.ok) failed++;
     }

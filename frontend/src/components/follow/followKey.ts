@@ -14,7 +14,7 @@ export function buildWatchKey(
   followKey?: string,
   entityPath?: string
 ): string | undefined {
-  if (entityType === 'actress') return followKey?.trim() || undefined;
+  if (entityType === 'actress' || entityType === 'anime' || entityType === 'tv') return followKey?.trim() || undefined;
   const path = entityPath?.trim().replace(/^\/+/, '');
   return path ? `${entityType}:${path}` : undefined;
 }

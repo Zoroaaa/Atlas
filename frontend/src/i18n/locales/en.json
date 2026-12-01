@@ -3975,7 +3975,9 @@
       "studio": "Studio",
       "label": "Publisher",
       "series": "Series",
-      "tag": "Tag"
+      "tag": "Tag",
+      "anime": "Anime",
+      "tv": "TV Series"
     },
     "filterAllEntities": "All follows",
     "filterLabel": "Filter by followed entity",
@@ -4750,20 +4752,18 @@
         ]
       },
       "follow-actress": {
-        "title": "What you can follow",
-        "summary": "Follow actresses, directors, studios, publishers, series, and tags from actress lists, entity cards, work details, or Dashboard → My follows.",
+        "title": "Follow & Release Tracking",
+        "summary": "Follow JAV actresses, directors, studios, labels, series, tags, as well as ongoing anime (Bangumi) and TV series (TMDB). Atlas checks for updates every 30 minutes and notifies you in the Follow Feed and notifications.",
         "features": [
-          "Entry points: actress lists, entity cards on detail pages, work details, or adding an actress name manually in the Account Center.",
-          "Follow types: actress, director, studio, publisher, series, and tag.",
-          "Limit: up to 100 entities.",
-          "View works: click a name or tag to open its works.",
-          "Unfollow: remove entries individually or select several and unfollow in bulk."
+          "Follow JAV targets from detail pages, or click \"+\" on Bangumi anime and TMDB TV series cards to track new episodes.",
+          "Up to 100 followed targets per account across all categories.",
+          "Initial follow establishes a baseline without spamming past releases; subsequent new works or aired episodes trigger in-app notifications and email digests (if enabled).",
+          "Mute in-app alerts per target or batch-unfollow anytime."
         ],
         "steps": [
-          "Open an actress list, an entity card, or a work detail page.",
-          "Click follow to subscribe.",
-          "Review and adjust under Dashboard → My follows.",
-          "Click a name or tag to see its works."
+          "Click the follow button on a JAV detail page, Bangumi anime card, or TMDB TV series card.",
+          "Open \"Personal Center -> My Follows\" to inspect all followed targets, check timestamps, and unread counts.",
+          "Open \"Personal Center -> Follow Feed\" or Notifications to view newly detected releases or episodes."
         ],
         "caveats": [
           "Following requires signing in.",

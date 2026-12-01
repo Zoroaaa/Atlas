@@ -18,6 +18,7 @@ import type {
 } from '@/types/search';
 import type { FavoriteRef } from '@/types';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { FollowButton } from '@/components/follow/FollowButton';
 import { ProxyImage } from '@/components/ui';
 import { ShareToCommunityButton } from '@/components/community';
 import { convertToProxyUrl } from '@/services/proxy';
@@ -334,18 +335,30 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
                           selected={selectedItem?.id === item.id && selectedItem?.mediaType === item.mediaType}
                           onSelect={() => handleSelectItem(item)}
                           actions={isAuthenticated ? (
-                            <button
-                              type="button"
-                              onClick={() => onToggleFavorite?.(item)}
-                              aria-label={isMovieFavorited(item) ? t('search:movie.unfavorite') : t('search:movie.favorite')}
-                              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                                isMovieFavorited(item)
-                                  ? 'bg-error-50 text-error-500 dark:bg-error-900/20'
-                                  : 'text-surface-400 hover:bg-error-50 hover:text-error-500 dark:hover:bg-error-900/20'
-                              }`}
-                            >
-                              <Heart className={`h-3.5 w-3.5 ${isMovieFavorited(item) ? 'fill-current' : ''}`} />
-                            </button>
+                            <>
+                              {item.mediaType === 'tv' ? (
+                                <FollowButton
+                                  entityType="tv"
+                                  followKey={`tv:${item.id}`}
+                                  name={item.title}
+                                  avatar={item.poster || undefined}
+                                  variant="icon"
+                                  className="h-7 w-7"
+                                />
+                              ) : null}
+                              <button
+                                type="button"
+                                onClick={() => onToggleFavorite?.(item)}
+                                aria-label={isMovieFavorited(item) ? t('search:movie.unfavorite') : t('search:movie.favorite')}
+                                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                                  isMovieFavorited(item)
+                                    ? 'bg-error-50 text-error-500 dark:bg-error-900/20'
+                                    : 'text-surface-400 hover:bg-error-50 hover:text-error-500 dark:hover:bg-error-900/20'
+                                }`}
+                              >
+                                <Heart className={`h-3.5 w-3.5 ${isMovieFavorited(item) ? 'fill-current' : ''}`} />
+                              </button>
+                            </>
                           ) : undefined}
                         />
                       </div>

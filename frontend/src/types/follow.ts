@@ -1,5 +1,5 @@
 /** 关注对象类型：女优 + JavBus 实体（导演/制作商/发行商/系列/标签） */
-export type FollowEntityType = 'actress' | 'director' | 'studio' | 'label' | 'series' | 'tag';
+export type FollowEntityType = 'actress' | 'director' | 'studio' | 'label' | 'series' | 'tag' | 'anime' | 'tv';
 
 export interface FollowItem {
   /** 关注对象的唯一 key：女优为 star slug，实体为 `<类型>:<JavBus 路径去掉开头斜杠>` */

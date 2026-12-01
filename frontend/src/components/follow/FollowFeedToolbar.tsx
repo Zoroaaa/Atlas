@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FollowEntityType, FollowItem } from '@/types';
 
-const ENTITY_TYPE_ORDER: FollowEntityType[] = ['actress', 'director', 'studio', 'label', 'series', 'tag'];
+const ENTITY_TYPE_ORDER: FollowEntityType[] = ['actress', 'director', 'studio', 'label', 'series', 'tag', 'anime', 'tv'];
 
 interface FollowFeedToolbarProps {
   follows: FollowItem[];

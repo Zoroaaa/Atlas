@@ -66,9 +66,12 @@ export const FollowsManager: React.FC = () => {
     void runBatch((key) => followApi.unfollow(key));
   };
 
-  const openActress = (name: string) => navigate(`/main?tab=jav&sub=actress&q=${encodeURIComponent(name)}`);
-
-  const openEntity = (name: string) => navigate(`/main?tab=jav&q=${encodeURIComponent(name)}`);
+  const openFollowTarget = (entityType: string, name: string) => {
+    if (entityType === 'actress') return navigate(`/main?tab=jav&sub=actress&q=${encodeURIComponent(name)}`);
+    if (entityType === 'anime') return navigate(`/main?tab=anime&q=${encodeURIComponent(name)}`);
+    if (entityType === 'tv') return navigate(`/main?tab=movie&q=${encodeURIComponent(name)}`);
+    return navigate(`/main?tab=jav&q=${encodeURIComponent(name)}`);
+  };
 
   if (isLoading) {
     return (
@@ -203,7 +206,7 @@ export const FollowsManager: React.FC = () => {
                   <div className="flex min-w-0 items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => (item.entityType === 'actress' ? openActress(item.name) : openEntity(item.name))}
+                      onClick={() => openFollowTarget(item.entityType, item.name)}
                       className="block max-w-full truncate text-left text-base font-semibold text-surface-900 hover:text-primary-600 dark:text-surface-100 dark:hover:text-primary-400"
                     >
                       {item.name}
@@ -231,7 +234,7 @@ export const FollowsManager: React.FC = () => {
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => (item.entityType === 'actress' ? openActress(item.name) : openEntity(item.name))}
+                    onClick={() => openFollowTarget(item.entityType, item.name)}
                     className="rounded-lg p-2 text-surface-400 transition-colors hover:bg-surface-100 hover:text-surface-600 dark:hover:bg-surface-800"
                     title={t('follow:mgr.viewWorks')}
                     aria-label={t('follow:mgr.viewWorks')}

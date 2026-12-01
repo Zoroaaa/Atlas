@@ -193,7 +193,11 @@ export const FollowFeedManager: React.FC = () => {
                           {item.releaseDate ? ` · ${t('follow:releaseOn', { date: item.releaseDate })}` : ''}
                         </span>
                       }
-                      onSelect={() => openCode(item.code)}
+                      onSelect={() => {
+                      if (item.entityType === 'anime') navigate(`/main?tab=anime&q=${encodeURIComponent(item.entityNames[0] || '')}`);
+                      else if (item.entityType === 'tv') navigate(`/main?tab=movie&q=${encodeURIComponent(item.entityNames[0] || '')}`);
+                      else openCode(item.code);
+                    }}
                       coverSize="sm"
                     />
                   ))}

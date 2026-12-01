@@ -17,6 +17,8 @@ const FOLLOW_KEYS = [
   'follow:entityTypes.label',
   'follow:entityTypes.series',
   'follow:entityTypes.tag',
+  'follow:entityTypes.anime',
+  'follow:entityTypes.tv',
   'follow:filterAllEntities',
   'follow:filterLabel',
   'follow:searchPlaceholder',

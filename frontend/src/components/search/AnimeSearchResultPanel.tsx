@@ -21,6 +21,7 @@ import type {
 } from '@/types/search';
 import type { FavoriteRef } from '@/types';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { FollowButton } from '@/components/follow/FollowButton';
 import { ShareToCommunityButton } from '@/components/community';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
@@ -275,6 +276,16 @@ const BangumiCard: React.FC<{
       }
       actions={
         <>
+          {isAuthenticated ? (
+            <FollowButton
+              entityType="anime"
+              followKey={`anime:${subject.id}`}
+              name={subject.nameCN || subject.name}
+              avatar={subject.cover}
+              variant="icon"
+              className="h-8 w-8 rounded-lg"
+            />
+          ) : null}
           {isAuthenticated ? (
             <button
               type="button"

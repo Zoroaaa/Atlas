@@ -14,6 +14,7 @@ import type { FavoriteRef } from '@/types';
 import { getProxyImageUrl } from '@/utils';
 import { sizeToBytes } from '@/utils/size';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { FollowButton } from '@/components/follow/FollowButton';
 import { ProxyImage } from '@/components/ui';
 import {
   GroupedHeader,
@@ -220,6 +221,16 @@ function GroupedMovieCard({
         }
         actions={
           <>
+            {isAuthenticated && subject.mediaType === 'tv' ? (
+              <FollowButton
+                entityType="tv"
+                followKey={`tv:${subject.id}`}
+                name={subject.title}
+                avatar={subject.poster || undefined}
+                variant="icon"
+                className="h-7 w-7 rounded-lg"
+              />
+            ) : null}
             {isAuthenticated ? (
               <button
                 type="button"

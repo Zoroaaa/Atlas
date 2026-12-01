@@ -23,7 +23,7 @@ export const followRoutes = new Hono<{ Bindings: Env }>();
 followRoutes.use('*', authMiddleware);
 
 /** 女优：JavBus star slug；实体：`<类型>:<JavBus 路径去掉开头斜杠>` */
-const KEY_PATTERN = /^(?:[A-Za-z0-9_-]{1,40}|(?:director|studio|label|series|tag):[A-Za-z0-9][A-Za-z0-9/_-]{0,140})$/;
+const KEY_PATTERN = /^(?:[A-Za-z0-9_-]{1,40}|(?:director|studio|label|series|tag):[A-Za-z0-9][A-Za-z0-9/_-]{0,140}|(?:anime|tv):\d{1,12})$/;
 
 
 
@@ -115,9 +115,15 @@ followRoutes.post('/', async (c) => {
       if (entityTypeFromKey(key) !== entityType || !name) {
         return c.json(error('VALIDATION_ERROR', '实体参数无效'), 400);
       }
-      const path = normalizeJavbusEntityPath(entityPathFromKey(key) ?? '');
-      if (!path) return c.json(error('VALIDATION_ERROR', '实体链接无效'), 400);
-      key = `${entityType}:${path.slice(1)}`;
+      if (entityType === 'anime' || entityType === 'tv') {
+        if (!/^(?:anime|tv):\d{1,12}$/.test(key)) {
+          return c.json(error('VALIDATION_ERROR', '实体标识格式无效'), 400);
+        }
+      } else {
+        const path = normalizeJavbusEntityPath(entityPathFromKey(key) ?? '');
+        if (!path) return c.json(error('VALIDATION_ERROR', '实体链接无效'), 400);
+        key = `${entityType}:${path.slice(1)}`;
+      }
     }
 
     let finalName = name;
@@ -161,7 +167,7 @@ followRoutes.post('/', async (c) => {
     ]);
 
     // 立刻抓一次建立基线（只发 1 次子请求），关注动态马上有内容；失败不影响关注，交给定时任务补
-    const sync = await syncWatch(c.env.DB, key);
+    const sync = await syncWatch(c.env.DB, key, { tmdbApiKey: c.env.TMDB_API_KEY });
 
     return c.json(success({ key, name: finalName, baselinePending: !sync.ok }));
   } catch (err) {

@@ -13,6 +13,7 @@ import type {
 } from '@/types/search';
 import type { FavoriteRef } from '@/types';
 import { CopyButton } from '@/components/ui/CopyButton';
+import { FollowButton } from '@/components/follow/FollowButton';
 import { ProxyImage } from '@/components/ui';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { sizeToBytes } from '@/utils/size';
@@ -243,6 +244,16 @@ function GroupedSubjectCard({
         }
         actions={
           <>
+            {isAuthenticated ? (
+              <FollowButton
+                entityType="anime"
+                followKey={`anime:${subject.id}`}
+                name={subject.nameCN || subject.name}
+                avatar={subject.cover}
+                variant="icon"
+                className="h-7 w-7 rounded-lg"
+              />
+            ) : null}
             {isAuthenticated ? (
               <button
                 type="button"

@@ -183,7 +183,7 @@ export default {
       ctx.waitUntil(
         (async () => {
           try {
-            const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () => runWatchCheck(env.DB));
+            const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () => runWatchCheck(env.DB, env.TMDB_API_KEY));
             if (r && r.checked > 0) console.log(`[follow] checked=${r.checked} failed=${r.failed}`);
           } catch (err) {
             console.error('[follow] watch check failed:', err);
