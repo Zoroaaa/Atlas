@@ -7,7 +7,7 @@
 **An open-source search engine that aggregates content across categories — JAV, anime, movies, comics, and novels, all in one place.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-1.9.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
+[![Version](https://img.shields.io/badge/version-1.10.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
 [![Cloudflare](https://img.shields.io/badge/Powered%20by-Cloudflare-orange.svg)](https://www.cloudflare.com/)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-green.svg)](/)
 [![Backend](https://img.shields.io/badge/Backend-Hono%20%2B%20TypeScript-blue.svg)](/)
@@ -22,7 +22,7 @@
 ## Table of Contents
 
 - [Quick Access](#-quick-access)
-- [v1.9.0 Highlights](#v190-highlights)
+- [v1.10.0 Highlights](#v1100-highlights)
 - [Project Documentation](#-project-documentation)
 - [Project Features](#-project-features)
 - [Technology Stack Overview](#️-technology-stack-overview)
@@ -43,14 +43,14 @@
 
 </div>
 
-## v1.9.0 Highlights
+## v1.10.0 Highlights
 
-- **Streamlined mobile home**: search, account entries and discover entries only; full lists move to dedicated pages, cutting the home from about 7 screens to 1.5.
-- **Global desktop sidebar**: search, discover, dashboard, community and admin share one accordion sidebar with a single expanded group; the avatar menu keeps only account and preference actions.
-- **Discover pages**: recommended, recently hot, TOP250, tags and actresses each get a dedicated page with a shared header, white card and labelled actions.
-- **Library-first media clicks**: clicking a work on discover or the follow feed checks the local library first; magnets open the detail, otherwise users get search or JavBus refresh actions.
-- **History aligned with favorites**: covers, local detail cards and no redundant per-row search button.
-- **Rankings and retry governance**: TOP250 and ranking archives retain daily snapshots; 30-day retries spread across Asia/Shanghai calendar days.
+- **Trustworthy search refresh**: the refresh action now bypasses the 10-minute edge cache, and a unified error contract adds `errorId`, `errorKinds` and `retryable` so source outages are no longer shown as "no results".
+- **CI quality gate**: every push and pull request runs backend/frontend typecheck, lint and tests, the frontend build, and a bundle-size budget.
+- **Layered backend**: routes no longer contain inline SQL; admin routes/repositories and anime search are split into focused modules with new tests.
+- **Front-end performance**: only the default locale ships in the main bundle and other languages load on demand; Modal gains keyboard accessibility and result panels share one shell.
+- **Web Push**: optional VAPID-based browser notifications with per-type preferences, alongside the existing in-app and email channels.
+- **Keyword subscriptions**: content subscriptions now cover local-library free-text keywords only; actresses, directors, studios, series and tags stay under Follows.
 
 ## Project Documentation
 
@@ -60,9 +60,10 @@ The project uses a modular documentation system, where each specialized document
 
 | Document | Description | Link |
 |----------|------|------|
+| **Documentation Index** | Living docs vs. archived audits, plus documentation maintenance conventions | [docs/README.md](docs/README.md) |
 | **Configuration Documentation** | Frontend configuration, backend configuration, environment variables, proxy services, database configuration, role permission configuration | [docs/config.md](docs/config.md) |
 | **Deployment Guide** | Environment requirements, local development, backend deployment, frontend deployment, database configuration, FAQ | [docs/deploy.md](docs/deploy.md) |
-| **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations), v1.6.0 (help center + unified notification inbox + email delivery), v1.7.0 (library-first JAV search + tag recommendations + PWA/mobile + single-Worker deployment), v1.8.0 (multilingual query aliases + entity follows + local library detail cards + D1 read reduction), **v1.9.0 (streamlined mobile home + global desktop sidebar + discover pages + library-first clicks)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations), v1.6.0 (help center + unified notification inbox + email delivery), v1.7.0 (library-first JAV search + tag recommendations + PWA/mobile + single-Worker deployment), v1.8.0 (multilingual query aliases + entity follows + local library detail cards + D1 read reduction), v1.9.0 (streamlined mobile home + global desktop sidebar + discover pages + library-first clicks), **v1.10.0 (cache-bypassing search refresh + unified error contract + CI gate + layered backend + locale splitting + Web Push + keyword subscriptions)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub Push Guide** | Git operation process, submission specifications, branch management, GitHub Actions automatic deployment configuration | [docs/github_push.md](docs/github_push.md) |
 | **Client Packaging & Signing** | Windows/Android client shells, version numbering rules, Android/Windows signing keys, release flow | [docs/app-packaging.md](docs/app-packaging.md) |
 
@@ -399,7 +400,7 @@ npm run deploy --workspace=backend
 
 [See Detailed Deployment Guide](docs/deploy.md)
 [See Configuration Instructions](docs/config.md)
-[See v1.9.0 Changelog](docs/CHANGELOG.md)
+[See v1.10.0 Changelog](docs/CHANGELOG.md)
 
 ## Performance Optimization
 

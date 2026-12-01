@@ -7,7 +7,7 @@
 **开源聚合搜索引擎 — JAV / 动漫 / 影视 / 漫画/小说，一站式搜索**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-1.9.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
+[![Version](https://img.shields.io/badge/version-1.10.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
 [![Cloudflare](https://img.shields.io/badge/Powered%20by-Cloudflare-orange.svg)](https://www.cloudflare.com/)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-green.svg)](/)
 [![Backend](https://img.shields.io/badge/Backend-Hono%20%2B%20TypeScript-blue.svg)](/)
@@ -17,7 +17,7 @@
 ## 目录
 
 - [快速访问](#-快速访问)
-- [v1.9.0 版本亮点](#v190-版本亮点)
+- [v1.10.0 版本亮点](#v1100-版本亮点)
 - [项目文档](#-项目文档)
 - [项目特色](#-项目特色)
 - [技术栈概览](#️-技术栈概览)
@@ -38,14 +38,14 @@
 
 </div>
 
-## v1.9.0 版本亮点
+## v1.10.0 版本亮点
 
-- **移动端首页精简**：搜索页只保留搜索、账户入口与发现入口，内容栏目下沉独立页面，首页从约 7 屏压缩到 1.5 屏。
-- **PC 全局左侧栏**：搜索、发现、个人中心、社区、管理看板收进同一手风琴侧栏，同一时间只展开一个大类；头像菜单只保留账户与偏好。
-- **发现内容页面化**：推荐、最近热播、TOP250、标签、女优各自独立页面，统一页面头、白色卡片与带文字的操作按钮。
-- **本地库优先的影片点击**：发现页与关注动态点击影片先查本地库，有磁力直接看详情，没有则提示并可去搜索或回源 JavBus。
-- **搜索历史对齐收藏**：补齐封面、点击查看本地库详情，移除每条目多余的搜索按钮。
-- **榜单与补全治理**：新增 TOP250 与榜单归档，历史快照按天保留；30 天重试按东八区自然日错峰。
+- **搜索刷新可信**：刷新动作真正绕过 10 分钟边缘缓存；统一错误契约新增 `errorId`、`errorKinds` 与 `retryable`，源站故障不再被展示成「无结果」。
+- **CI 质量门禁**：每次 push 与 PR 都跑前后端 typecheck / lint / 测试、前端构建与产物体积预算。
+- **后端分层**：路由内联 SQL 归零；管理端路由/仓储与动漫搜索拆成独立模块，并补齐对应测试。
+- **前端性能**：主包只同步默认语言，其余语言按需加载；Modal 补齐键盘可访问性，结果面板共用统一外壳。
+- **Web Push**：可选启用 VAPID 浏览器推送，按通知类型控制开关，与站内通知、邮件并存。
+- **关键词订阅**：内容订阅收敛为本地库自由文本关键词；女优、导演、制作商、系列与标签统一在「关注」里管理。
 
 ## 项目文档
 
@@ -55,9 +55,10 @@
 
 | 文档 | 说明 | 链接 |
 |------|------|------|
+| **文档索引** | 常青文档与历史归档的划分，以及文档维护约定 | [docs/README.md](docs/README.md) |
 | **配置说明文档** | 前端配置、后端配置、环境变量、代理服务、数据库配置、角色权限配置 | [docs/config.md](docs/config.md) |
 | **部署指南文档** | 环境要求、本地开发、后端部署、前端部署、数据库配置、常见问题解答 | [docs/deploy.md](docs/deploy.md) |
-| **版本变更日志** | 完整的版本变更记录：v1.0.0（首个公开发布）、v1.1.0（动漫&影视搜索+架构升级）、v1.2.0（漫画搜索+架构优化）、v1.3.0（小说搜索+聚合视图+观测体系）、v1.4.0（JAV 女优搜索+数据存储管理+社区完善）、v1.5.0（一体化工作台+三语国际化+榜单与推荐）、v1.6.0（帮助中心+统一通知收件箱+邮件投递）、v1.7.0（本地库优先+JAV推荐标签+PWA/移动端+单 Worker 部署）、v1.8.0（跨语言查询别名+实体关注+本地库详情卡+D1 读取治理）、**v1.9.0（移动端首页精简+PC 全局侧栏+发现页面化+本地库优先点击）** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| **版本变更日志** | 完整的版本变更记录：v1.0.0（首个公开发布）、v1.1.0（动漫&影视搜索+架构升级）、v1.2.0（漫画搜索+架构优化）、v1.3.0（小说搜索+聚合视图+观测体系）、v1.4.0（JAV 女优搜索+数据存储管理+社区完善）、v1.5.0（一体化工作台+三语国际化+榜单与推荐）、v1.6.0（帮助中心+统一通知收件箱+邮件投递）、v1.7.0（本地库优先+JAV推荐标签+PWA/移动端+单 Worker 部署）、v1.8.0（跨语言查询别名+实体关注+本地库详情卡+D1 读取治理）、v1.9.0（移动端首页精简+PC 全局侧栏+发现页面化+本地库优先点击）、**v1.10.0（搜索刷新绕过缓存+统一错误契约+CI 门禁+后端分层+语言包拆分+Web Push+关键词订阅）** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub 推送指南** | Git 操作流程、提交规范、分支管理、GitHub Actions 自动部署配置 | [docs/github_push.md](docs/github_push.md) |
 | **客户端打包与签名** | Windows/Android 客户端壳、版本号规则、签名密钥与发版流程 | [docs/app-packaging.md](docs/app-packaging.md) |
 
@@ -399,7 +400,7 @@ npm run deploy --workspace=backend
 
 [查看详细部署指南](docs/deploy.md)
 [查看配置说明](docs/config.md)
-[查看 v1.9.0 变更日志](docs/CHANGELOG.md)
+[查看 v1.10.0 变更日志](docs/CHANGELOG.md)
 
 ## 性能优化
 
