@@ -245,6 +245,6 @@ await invalidateSourceCache(sourceId);
 
 - 子目录单独 `npm install` 会让 `@codeseek/shared` 解析失败；依赖统一在根目录安装。
 - Worker 部署前未构建 `frontend/dist`，线上静态资源会缺失或停留在旧版本。
-- D1 迁移编号已排到 `0007`，新增迁移必须续编号；禁止改动已应用迁移，否则 `d1_migrations` 与实际结构不一致。
+- D1 迁移编号已排到 `0011`，新增迁移必须续编号；禁止改动已应用迁移，否则 `d1_migrations` 与实际结构不一致。
 - 修改搜索源开关、缓存键、推荐数量等常量的同时，要同步升级对应缓存 key 版本，否则旧缓存会返回旧结果。
 - Service Worker 缓存规则必须排除系统配置与管理后台接口，避免配置修改后仍显示旧值。

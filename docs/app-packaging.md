@@ -1,6 +1,6 @@
 # 客户端打包与签名
 
-> 适用版本：v1.9.0+
+> 适用版本：v1.10.0+
 > 覆盖 Windows（Electron）、Android 与 iOS（Capacitor）三个客户端壳：版本号来源、签名配置、发版流程与已知限制。
 
 ---
@@ -36,7 +36,7 @@
 | Android | CI 读取根版本注入 `versionName`；`versionCode = 主 * 10000 + 次 * 100 + 修订` |
 | iOS | CI 读取根版本注入 `MARKETING_VERSION`；`CURRENT_PROJECT_VERSION` 与 `versionCode` 同一算法 |
 
-当前 `1.9.0` 对应 `versionCode 10900`。`versionCode` 必须单调递增，不能回退，否则无法覆盖安装。
+当前 `1.10.0` 对应 `versionCode 11000`。`versionCode` 必须单调递增，不能回退，否则无法覆盖安装。
 
 注入逻辑在 `mobile/scripts/prepare-android.mjs` 与 `prepare-ios.mjs`，分别在 `cap sync` 之后执行，重复运行不会重复插入配置。UA 中的 `AtlasApp/<version>` 同样取自根版本，不再写死在 `capacitor.config.json`。
 

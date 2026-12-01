@@ -1,6 +1,6 @@
 # 部署指南
 
-> 适用版本：v1.9.0+
+> 适用版本：v1.10.0+
 > 本文面向**从零部署一套全新实例**：一个 Cloudflare Worker 同时托管前端静态资源与 API，数据库为 D1，
 > 部署入口为 Workers Builds（直连 GitHub，push 即部署）。文中 `<your-domain>` 请替换为你的自定义域。
 
@@ -75,7 +75,7 @@ database_id = "<返回的 database_id>"
 
 | 变量 | 必填 | 用途 | 缺失/错误后果 |
 |---|---|---|---|
-| `APP_VERSION` | 建议 | `/api`、`/api/system/version`、前端版本展示 | 兜底 `1.9.0`（代码内写死，发版不更新会显示旧版本） |
+| `APP_VERSION` | 建议 | `/api`、`/api/system/version`、前端版本展示 | 兜底 `1.10.0`（代码内写死，发版不更新会显示旧版本） |
 | `SITE_URL` | **必需** | 邮件模板中的「访问站点」链接、反馈通知页脚 | 兜底 `https://example.com`，邮件里的按钮会指向无效页面 |
 | `FRONTEND_URL` | **必需** | OAuth 完成后跳转的前端地址 | 兜底 `https://atlas.wort.uk`，换域名后必须显式配置 |
 | `BACKEND_URL` | **必需** | OAuth callback 构造、邮件退订链接 `${BACKEND_URL}/api/email/unsubscribe` | 兜底 `https://atlas.wort.uk`；错了会导致登录回调 404、退订失效 |
@@ -100,6 +100,8 @@ database_id = "<返回的 database_id>"
 | `RANKINGS_IMPORT_SECRET` | 榜单导入必需 | GitHub Actions 调 `/api/internal/rankings/import` 时的共享密钥 | 导入接口 401 |
 | `GITHUB_DISPATCH_TOKEN` | 可选 | Worker 每 30 分钟 dispatch 关注即将发售 workflow（`actions:write`） | 退回 GitHub 原生 schedule，可能延迟/跳过 |
 | `TMDB_API_KEY` | 可选 | 影视元数据搜索 | 该来源静默跳过 |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | 可选 | Web Push 服务端密钥对（base64url 原始值） | 通知设置里不出现浏览器推送入口，站内通知与邮件不受影响 |
+| `VAPID_SUBJECT` | 可选 | VAPID 联系地址（`mailto:` / `https:`） | 回退站点地址 |
 
 ```bash
 cd backend
@@ -112,7 +114,12 @@ npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put RANKINGS_IMPORT_SECRET
 npx wrangler secret put GITHUB_DISPATCH_TOKEN
 npx wrangler secret put TMDB_API_KEY
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put VAPID_SUBJECT
 ```
+
+VAPID 密钥的生成方式与格式要求（65 字节公钥 / 32 字节私钥，不是 PEM）见 [config.md 的 Web Push 章节](./config.md#web-push可选)。
 
 本地开发写入 `backend/.dev.vars`（已 gitignore，格式同上 `KEY=value`）。
 
@@ -167,6 +174,11 @@ npm run db:seed --workspace=backend
 | `0004_security_email.sql` | 验证码、改邮箱、密码重置、登录锁定、安全事件、邮件模板与发送日志、OAuth 票据 |
 | `0005_system_notifications.sql` | 反馈、站点公告、系统错误、Cron 锁、站内通知、关注对象、邮件队列 |
 | `0006_jav_library.sql` | JAV 作品库、榜单归档、封面账本、R2 对象快照 |
+| `0007_email_from_addresses.sql` | 各邮件服务商独立发件地址配置 |
+| `0008_sql_query_optimization.sql` | 查询性能索引与统计字段修正 |
+| `0009_jav_meta_auto_due_index.sql` | JAV 自动补全到期索引 |
+| `0010_data_records_fts5.sql` | 本地库 FTS5 全文搜索 |
+| `0011_push_and_content_subscriptions.sql` | Web Push 订阅表与关键词订阅表 |
 
 - 部署流程（`npm run deploy` 与 Actions）自动执行迁移，且迁移先于代码部署；新代码可以依赖新增字段 / 索引。
 - 新增结构变更：在 `database/migrations/` 追加编号文件；已应用的文件只增不改，否则 `d1_migrations` 与实际结构会不一致。
@@ -317,7 +329,11 @@ curl -X POST "https://<your-domain>/api/admin/data-storage/genre-dict/sync" \
 
 ## 十一、仓库侧配套
 
-### 1. GitHub Actions 应急部署（保留，仅手动）
+### 1. CI 校验（`.github/workflows/ci.yml`）
+
+push 到 `main` 与所有 PR 都会执行：后端 typecheck / lint / test → 前端 typecheck / lint / test / build → 前端产物体积预算（`npm run check:bundle`）。任一步失败即阻断合入；该流程不部署，只做质量门禁。
+
+### 2. GitHub Actions 应急部署（保留，仅手动）
 
 `.github/workflows/backend-deploy.yml` 只有 `workflow_dispatch`，流程与 Workers Builds 等价：安装依赖 → typecheck → lint → 构建前端 → `wrangler d1 migrations apply` → `wrangler deploy`。
 保留原因：Builds 额度耗尽或 GitHub 集成异常时，这是唯一还能发版的路径；它不随 push 触发，不存在与 Builds 双写。
@@ -329,7 +345,7 @@ curl -X POST "https://<your-domain>/api/admin/data-storage/genre-dict/sync" \
 
 两个必须成对保留，只留一个等于通道废掉。
 
-### 2. 榜单抓取 workflow
+### 3. 榜单抓取 workflow
 
 `.github/workflows/javdb-ranking-daily.yml`（每天 18:00 UTC）需要四个仓库 Secret：
 
@@ -351,7 +367,7 @@ TOP250 使用 `.github/workflows/javdb-top250-sync.yml`（每天 19:30 UTC，东
 - 榜单归档表由 `database/migrations/0006_jav_library.sql` 自动创建；
 - 历史上的周榜/月榜补档与名次修正脚本已在生产执行完毕，归档在 Git 历史中，不需要重复执行；
 
-### 3. 即将发售同步 workflow
+### 4. 即将发售同步 workflow
 
 `.github/workflows/follow-upcoming-sync.yml` 由 Worker 每 30 分钟通过 GitHub API 主动触发（原生 `schedule` 仅兜底，GitHub 会延迟或跳过）。
 
@@ -418,9 +434,9 @@ SPA 回退**只能**由 `wrangler.toml` 的 `not_found_handling = "single-page-a
 
 检查 Network 面板：同源部署下接口应为相对路径 `/api/...`。若仍看到绝对域名，说明构建产物是旧版本（前端 `API_BASE_URL` 已固定为 `/api`）。
 
-### Q8: 数据库脚本执行到一半失败
+### Q8: 数据库迁移执行到一半失败
 
-所有脚本幂等（`20` 除外），修复报错后从失败的那个继续即可。常见原因：`database_name` 不是 `codeseek`、跳过前置脚本（如先 `14` 后 `03`）、使用了旧版 `08`/`12`。
+迁移文件全部幂等，修复报错后重新执行 `npm run db:migrate` 即可，已应用的文件会跳过。常见原因：`database_name` 不是 `codeseek`、`database_id` 填错、跳过前置迁移、手工改过表结构导致 `d1_migrations` 与实际结构不一致。排查时先看报错文件编号，再用 `npx wrangler d1 execute codeseek --remote --command "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 5"` 确认已应用到哪一版。
 
 ### Q9: cron 不执行
 

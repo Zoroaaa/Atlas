@@ -1,6 +1,6 @@
 # GitHub 推送指南
 
-本文档说明如何将 Atlas 项目推送到 GitHub 仓库（默认分支 `main`，当前版本 `v1.9.0`）。
+本文档说明如何将 Atlas 项目推送到 GitHub 仓库（默认分支 `main`，当前版本 `v1.10.0`）。
 
 ---
 
@@ -312,10 +312,12 @@ git branch -d feature/amazing-feature
 
 1. 确认 `git status`、当前分支与远端（`git status -sb`、`git remote -v`、`git log -1 --oneline`）
 2. 同步版本号：根 `package.json`、`backend/package.json`、`frontend/package.json`、`packages/shared/package.json`、`backend/wrangler.toml` 的 `APP_VERSION`、前后端版本常量、README 徽章与 `docs/CHANGELOG.md`；客户端额外同步 `desktop/package.json`（Android 自动取根版本，见 [app-packaging.md](./app-packaging.md)）
-3. 在 `docs/CHANGELOG.md` 按「新增 / 修改 / 修复 / 优化」补版本章节
+3. 在 `docs/CHANGELOG.md` 按「新增 / 变更 / 修复 / 优化」补版本章节
 4. 按功能分组提交（例如 `feat(help): ...`、`fix(community): ...`、`docs: ...`、`chore(release): ...`）
-5. 普通推送：`git push origin main`。不要 force push，不要跳过 hook
-6. 推送后确认 Cloudflare → Workers & Pages → `atlas` → Deployments 里出现本次提交触发的构建且状态为成功
+5. 推送前确认 CI 通过：`.github/workflows/ci.yml` 会跑前后端 typecheck / lint / test、前端 build 与产物体积预算
+6. 普通推送：`git push origin main`。不要 force push，不要跳过 hook
+7. 发版：打注释 tag 并推送（`git tag -a v1.10.0 -m "..." && git push origin v1.10.0`），再到 GitHub Releases 基于该 tag 发布说明与安装包
+8. 推送后确认 Cloudflare → Workers & Pages → `atlas` → Deployments 里出现本次提交触发的构建且状态为成功
 
 ---
 
