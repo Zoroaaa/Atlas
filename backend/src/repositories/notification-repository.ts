@@ -49,20 +49,28 @@ export async function listActiveAnnouncements(
   return rows.results || [];
 }
 
+/** 收件箱 where 片段：类型过滤在 SQL 侧完成，避免前端只过滤当前页造成分页错乱 */
+function inboxWhere(unreadOnly: boolean, types?: string[]): string {
+  const clauses = ['user_id = ?'];
+  if (unreadOnly) clauses.push('read_at IS NULL');
+  if (types && types.length > 0) clauses.push(`type IN (${types.map(() => '?').join(',')})`);
+  return clauses.join(' AND ');
+}
+
 /** 收件箱通知分页查询；通知与公告在服务端合并，因此这里一直取到 offset+pageSize */
 export async function listInboxNotifications(
   db: D1Database,
   userId: string,
   unreadOnly: boolean,
-  limit: number
+  limit: number,
+  types?: string[]
 ): Promise<NotificationRow[]> {
-  const where = unreadOnly ? 'user_id = ? AND read_at IS NULL' : 'user_id = ?';
   const rows = await db
     .prepare(
       `SELECT id, type, title, body, payload, created_at, read_at FROM notifications
-       WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET 0`
+       WHERE ${inboxWhere(unreadOnly, types)} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET 0`
     )
-    .bind(userId, limit)
+    .bind(userId, ...(types ?? []), limit)
     .all<NotificationRow>();
   return rows.results || [];
 }
@@ -71,12 +79,12 @@ export async function listInboxNotifications(
 export async function countInboxNotifications(
   db: D1Database,
   userId: string,
-  unreadOnly: boolean
+  unreadOnly: boolean,
+  types?: string[]
 ): Promise<number> {
-  const where = unreadOnly ? 'user_id = ? AND read_at IS NULL' : 'user_id = ?';
   const row = await db
-    .prepare(`SELECT COUNT(*) AS count FROM notifications WHERE ${where}`)
-    .bind(userId)
+    .prepare(`SELECT COUNT(*) AS count FROM notifications WHERE ${inboxWhere(unreadOnly, types)}`)
+    .bind(userId, ...(types ?? []))
     .first<{ count: number }>();
   return row?.count ?? 0;
 }

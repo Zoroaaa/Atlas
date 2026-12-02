@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, BellRing, CheckCheck, ExternalLink, Mail, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, ExternalLink, Mail, Moon, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button, Card, EmptyState, Input, Loading, Switch, Tabs } from '@/components/ui';
-import { Pagination } from '@/components/workbench';
+import { Pagination, HelpLink } from '@/components/workbench';
 import {
   useNotificationInbox, useMarkNotificationsRead, useRemoveNotifications,
   useNotificationPreferences, useNotificationPreferenceActions, useToast,
 } from '@/hooks';
+import { notificationApi } from '@/services/api';
 import { describeNotification, notificationTargetPath } from '@/components/notifications/notificationView';
 import { NotificationDetailModal } from '@/components/notifications/NotificationDetailModal';
 import { formatRelativeTime } from '@/utils/relativeTime';
+import { resolvePushUi, type PushPermissionState } from './pushNotificationState';
 import type { NotificationItem } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -40,14 +42,25 @@ const PREF_KEYS: Record<string, { label: string; desc: string }> = {
   'content.subscription': { label: 'typeContentSubscription', desc: 'typeContentSubscriptionDesc' },
 };
 
+/** 收件箱类型筛选：与服务端 category 参数一一对应 */
+const INBOX_CATEGORIES = [
+  { id: 'all', key: 'notify:page.categoryAll' },
+  { id: 'follow', key: 'notify:page.categoryFollow' },
+  { id: 'community', key: 'notify:page.categoryCommunity' },
+  { id: 'feedback', key: 'notify:page.categoryFeedback' },
+  { id: 'site', key: 'notify:page.categorySite' },
+  { id: 'content', key: 'notify:page.categoryContent' },
+] as const;
+
 const Inbox: React.FC = () => {
   const { t, i18n } = useTranslation(['notify', 'search']);
   const navigate = useNavigate();
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [category, setCategory] = useState<string>('all');
   const [page, setPage] = useState(1);
   const [detailItem, setDetailItem] = useState<NotificationItem | null>(null);
 
-  const { data, isLoading } = useNotificationInbox(page, PAGE_SIZE, true, unreadOnly);
+  const { data, isLoading } = useNotificationInbox(page, PAGE_SIZE, true, unreadOnly, category);
   const markRead = useMarkNotificationsRead();
   const { remove, clearRead } = useRemoveNotifications();
 
@@ -56,7 +69,7 @@ const Inbox: React.FC = () => {
   const unread = data?.unread ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  useEffect(() => { setPage(1); }, [unreadOnly]);
+  useEffect(() => { setPage(1); }, [unreadOnly, category]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
   return (
@@ -72,6 +85,7 @@ const Inbox: React.FC = () => {
             onChange={(id) => setUnreadOnly(id === 'unread')}
           />
           <div className="flex gap-2 sm:ml-auto">
+            <HelpLink sectionId="notification-center" />
             <Button
               variant="outline" size="sm" leftIcon={<CheckCheck className="w-4 h-4" />}
               disabled={unread === 0} isLoading={markRead.isPending}
@@ -87,6 +101,28 @@ const Inbox: React.FC = () => {
               {t('notify:page.clearRead')}
             </Button>
           </div>
+        </div>
+        {/* 类型筛选：切换后回到第一页，与未读/分页组合互不覆盖 */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {INBOX_CATEGORIES.map((item) => {
+            const active = category === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setCategory(item.id)}
+                aria-pressed={active}
+                className={clsx(
+                  'h-7 rounded-lg px-2.5 text-xs font-medium transition-colors',
+                  active
+                    ? 'bg-primary-500 text-white'
+                    : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800/60 dark:text-surface-300 dark:hover:bg-surface-700'
+                )}
+              >
+                {t(item.key)}
+              </button>
+            );
+          })}
         </div>
       </Card>
 
@@ -185,66 +221,172 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
+/** Service Worker 未激活时 ready 会一直挂起，超时后按未订阅处理而不是卡在检查中 */
+function waitForServiceWorker(): Promise<ServiceWorkerRegistration> {
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('service worker timeout')), 10_000);
+    }),
+  ]);
+}
+
+/** 比较两份 applicationServerKey，用于识别 VAPID 密钥变更后的旧订阅 */
+function sameApplicationServerKey(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
 /** 浏览器推送订阅卡片：只管「这台设备」的 PushManager 订阅，类型开关在下方的渠道表里 */
 const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } }> = ({ config }) => {
   const { t } = useTranslation(['notify']);
   const toast = useToast();
   const { subscribePush, unsubscribePush } = useNotificationPreferenceActions();
-  const [supported, setSupported] = useState(true);
+  const [permission, setPermission] = useState<PushPermissionState>('default');
   const [subscribed, setSubscribed] = useState(false);
   const [checking, setChecking] = useState(true);
 
-  useEffect(() => {
-    if (!config.enabled) return;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      setSupported(false);
+  const readPermission = useCallback((): PushPermissionState => {
+    if (
+      typeof window === 'undefined' ||
+      !('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
+      return 'unsupported';
+    }
+    return Notification.permission;
+  }, []);
+
+  // 权限与订阅是两个独立状态，每次读取都同时刷新，避免授权后仍停留在旧值
+  const refresh = useCallback(async () => {
+    const nextPermission = readPermission();
+    setPermission(nextPermission);
+    if (nextPermission === 'unsupported' || nextPermission === 'denied') {
+      setSubscribed(false);
       setChecking(false);
       return;
     }
-    let cancelled = false;
-    void navigator.serviceWorker.ready
-      .then((registration) => registration.pushManager.getSubscription())
-      .then((subscription) => { if (!cancelled) setSubscribed(Boolean(subscription)); })
-      .catch(() => undefined)
-      .finally(() => { if (!cancelled) setChecking(false); });
-    return () => { cancelled = true; };
-  }, [config.enabled]);
+    try {
+      const registration = await waitForServiceWorker();
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        setSubscribed(false);
+        return;
+      }
+      // 本机有订阅不代表服务端已保存：第二台电脑保存失败时，本地仍会留下订阅，
+      // 只查 PushManager 会显示假的「已开启」，所以以服务端登记状态为准。
+      try {
+        setSubscribed(await notificationApi.pushStatus(subscription.endpoint));
+      } catch {
+        // 网络异常时保留本机判断，避免把已开启误判成未开启
+        setSubscribed(true);
+      }
+    } catch {
+      setSubscribed(false);
+    } finally {
+      setChecking(false);
+    }
+  }, [readPermission]);
+
+  useEffect(() => {
+    if (!config.enabled) return;
+    void refresh();
+    // 用户在浏览器设置里改完权限再切回来时重新读取，无需刷新页面
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [config.enabled, refresh]);
 
   if (!config.enabled) return null;
+
+  const ui = resolvePushUi(permission, subscribed);
 
   const enable = async () => {
     if (!config.publicKey) return;
     try {
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
+      let nextPermission: NotificationPermission = Notification.permission;
+      if (nextPermission !== 'granted') {
+        nextPermission = await Notification.requestPermission();
+      }
+      if (nextPermission !== 'granted') {
+        setPermission(nextPermission);
         toast.error(t('notify:prefs.pushDenied'));
         return;
       }
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(config.publicKey) as BufferSource,
-      });
+      const registration = await waitForServiceWorker();
+      const expectedKey = urlBase64ToUint8Array(config.publicKey);
+      let subscription = await registration.pushManager.getSubscription();
+
+      // 浏览器里可能残留上一套 VAPID 密钥的订阅：直接复用会导致保存后仍收不到通知，
+      // 必须先退掉再按当前公钥重新订阅。
+      if (subscription) {
+        const currentKey = subscription.options.applicationServerKey;
+        if (!currentKey || !sameApplicationServerKey(new Uint8Array(currentKey), expectedKey)) {
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+      }
+
+      let created = false;
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: expectedKey as BufferSource,
+        });
+        created = true;
+      }
+
       const json = subscription.toJSON();
       if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('invalid subscription');
-      await subscribePush.mutateAsync({
-        endpoint: json.endpoint,
-        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-      });
-      setSubscribed(true);
+
+      // 进入服务端保存阶段后，失败提示由 mutation 统一处理（含设备上限）
+      let posted = false;
+      try {
+        posted = true;
+        await subscribePush.mutateAsync({
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        });
+        setPermission('granted');
+        setSubscribed(true);
+      } catch (err) {
+        // 服务端没有保存成功时，本地订阅也必须退掉，避免界面显示「已开启」但收不到
+        if (created) await subscription.unsubscribe().catch(() => undefined);
+        void refresh();
+        if (!posted) throw err;
+      }
     } catch {
+      // 订阅失败时重新读取真实状态，避免界面停在乐观值
+      void refresh();
       toast.error(t('notify:prefs.pushEnableFailed'));
     }
   };
 
   const disable = async () => {
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await waitForServiceWorker();
       const subscription = await registration.pushManager.getSubscription();
-      if (subscription) await subscription.unsubscribe();
-      await unsubscribePush.mutateAsync();
+      const endpoint = subscription?.endpoint;
+      if (!endpoint) {
+        setSubscribed(false);
+        return;
+      }
+      // 只注销当前设备；其他电脑的订阅仍在
+      await unsubscribePush.mutateAsync(endpoint);
+      await subscription.unsubscribe().catch(() => undefined);
       setSubscribed(false);
     } catch {
+      void refresh();
       toast.error(t('notify:prefs.pushDisableFailed'));
     }
   };
@@ -256,22 +398,20 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('notify:prefs.pushTitle')}</h3>
           <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">{t('notify:prefs.pushDesc')}</p>
-          {!supported ? (
-            <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{t('notify:prefs.pushUnsupported')}</p>
-          ) : (
+          {ui.showToggle ? (
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button
                 size="sm"
-                variant={subscribed ? 'outline' : 'primary'}
+                variant={ui.toggleAction === 'disable' ? 'outline' : 'primary'}
                 isLoading={checking || subscribePush.isPending || unsubscribePush.isPending}
-                onClick={() => void (subscribed ? disable() : enable())}
+                onClick={() => void (ui.toggleAction === 'disable' ? disable() : enable())}
               >
-                {subscribed ? t('notify:prefs.pushDisable') : t('notify:prefs.pushEnable')}
+                {ui.toggleAction === 'disable' ? t('notify:prefs.pushDisable') : t('notify:prefs.pushEnable')}
               </Button>
-              <span className="text-xs text-surface-500">
-                {subscribed ? t('notify:prefs.pushOn') : t('notify:prefs.pushOff')}
-              </span>
+              <span className="text-xs text-surface-500">{t(`notify:prefs.${ui.messageKey}`)}</span>
             </div>
+          ) : (
+            <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{t(`notify:prefs.${ui.messageKey}`)}</p>
           )}
           <p className="mt-2 text-xs text-surface-500">{t('notify:prefs.pushHint')}</p>
         </div>
@@ -480,7 +620,7 @@ const Preferences: React.FC = () => {
                 aria-label={t('notify:prefs.hideDetails')}
                 checked={settings.emailHideDetails}
                 disabled={setSettings.isPending}
-                onChange={(value) => setSettings.mutate(value)}
+                onChange={(value) => setSettings.mutate({ emailHideDetails: value })}
               />
             </div>
             <p className="mt-3 text-xs text-surface-500">{t('notify:prefs.digestHint')}</p>
@@ -495,6 +635,95 @@ const Preferences: React.FC = () => {
               </Button>
               {email.verified && !anyEmailOn ? (
                 <span className="ml-3 text-xs text-surface-500">{t('notify:prefs.testNeedsEmailOn')}</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
+        <div className="flex items-start gap-3">
+          <Moon className="mt-0.5 h-5 w-5 shrink-0 text-surface-400" />
+          <div className="min-w-0 flex-1 space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('notify:prefs.digestFrequency')}</h3>
+              <p className="mt-0.5 text-xs text-surface-500">{t('notify:prefs.digestFrequencyDesc')}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(['instant', 'daily', 'weekly'] as const).map((frequency) => {
+                  const active = settings.digestFrequency === frequency;
+                  return (
+                    <button
+                      key={frequency}
+                      type="button"
+                      disabled={setSettings.isPending}
+                      onClick={() => setSettings.mutate({ digestFrequency: frequency })}
+                      aria-pressed={active}
+                      className={clsx(
+                        'h-7 rounded-lg px-2.5 text-xs font-medium transition-colors disabled:opacity-60',
+                        active
+                          ? 'bg-primary-500 text-white'
+                          : 'bg-surface-100 text-surface-600 hover:bg-surface-200 dark:bg-surface-800/60 dark:text-surface-300 dark:hover:bg-surface-700'
+                      )}
+                    >
+                      {t(`notify:prefs.freq_${frequency}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-surface-100 pt-4 dark:border-surface-800/70">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">{t('notify:prefs.quietHours')}</h3>
+                  <p className="mt-0.5 text-xs text-surface-500">{t('notify:prefs.quietHoursDesc')}</p>
+                </div>
+                <Switch
+                  aria-label={t('notify:prefs.quietHours')}
+                  checked={settings.quietHoursStart != null && settings.quietHoursEnd != null && settings.quietHoursStart !== settings.quietHoursEnd}
+                  disabled={setSettings.isPending}
+                  onChange={(value) => setSettings.mutate({
+                    quietHoursStart: value ? 22 : null,
+                    quietHoursEnd: value ? 8 : null,
+                    // 浏览器本地时区偏移（东八区为 480），服务端据此换算静默时段
+                    utcOffsetMinutes: -new Date().getTimezoneOffset(),
+                  })}
+                />
+              </div>
+              {settings.quietHoursStart != null && settings.quietHoursEnd != null ? (
+                <div className="mt-3 flex items-center gap-2 text-xs text-surface-600 dark:text-surface-300">
+                  <select
+                    aria-label={t('notify:prefs.quietHoursStart')}
+                    value={settings.quietHoursStart}
+                    disabled={setSettings.isPending}
+                    onChange={(event) => setSettings.mutate({
+                      quietHoursStart: Number(event.target.value),
+                      quietHoursEnd: settings.quietHoursEnd,
+                      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+                    })}
+                    className="h-8 rounded-lg border border-surface-200 bg-white px-2 dark:border-surface-700 dark:bg-surface-900"
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => (
+                      <option key={hour} value={hour}>{`${hour}:00`}</option>
+                    ))}
+                  </select>
+                  <span>{t('notify:prefs.quietHoursTo')}</span>
+                  <select
+                    aria-label={t('notify:prefs.quietHoursEnd')}
+                    value={settings.quietHoursEnd}
+                    disabled={setSettings.isPending}
+                    onChange={(event) => setSettings.mutate({
+                      quietHoursStart: settings.quietHoursStart,
+                      quietHoursEnd: Number(event.target.value),
+                      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+                    })}
+                    className="h-8 rounded-lg border border-surface-200 bg-white px-2 dark:border-surface-700 dark:bg-surface-900"
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => (
+                      <option key={hour} value={hour}>{`${hour}:00`}</option>
+                    ))}
+                  </select>
+                </div>
               ) : null}
             </div>
           </div>

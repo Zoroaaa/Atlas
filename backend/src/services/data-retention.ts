@@ -28,6 +28,7 @@ export interface RetentionResult {
   emailQueue: number;
   emailLog: number;
   cronLocks: number;
+  followReleaseMarks: number;
 }
 
 /**
@@ -94,6 +95,15 @@ export const CLEANUP_TARGETS: readonly CleanupTarget[] = [
     retentionDays: 0,
     mode: 'auto',
     params: (now) => [now],
+  },
+  {
+    // 发货提醒最多覆盖 T-7，保留 90 天足够；避免标记表随历史作品无限增长
+    key: 'follow_release_marks',
+    table: 'follow_release_marks',
+    condition: 'notified_at < ?',
+    retentionDays: 90,
+    mode: 'auto',
+    params: (now, days) => [now - days * 24 * 60 * 60 * 1000],
   },
   {
     key: 'email_queue',
@@ -265,5 +275,6 @@ export async function runDataRetention(db: D1Database): Promise<RetentionResult>
     emailQueue: await run('email_queue'),
     emailLog: await run('email_log'),
     cronLocks: await run('cron_locks'),
+    followReleaseMarks: await run('follow_release_marks'),
   };
 }

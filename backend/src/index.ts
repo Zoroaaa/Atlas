@@ -36,6 +36,7 @@ import { runContentSubscriptionCheck } from '@/services/content-subscription-ser
 import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
 import { dispatchFollowUpcomingSync } from '@/services/follow-upcoming-dispatch';
+import { dispatchReleaseReminders } from '@/services/release-reminder';
 
 /** 30 分钟一轮的任务：租约 25 分钟，超过即认为上一轮已异常终止 */
 const HALF_HOUR_LOCK_TTL_MS = 25 * 60_000;
@@ -203,6 +204,17 @@ export default {
             console.error('[email] digest failed:', err);
           }
 
+          // 即将发售提醒：T-7/T-3/T-1 生成 follow.new_work，复用 dedup 幂等；
+          // 放在 upcoming dispatch 之前，确保本轮同步结果可被提醒复用。
+          try {
+            await withCronLock(env.DB, 'follow.release.reminder', HALF_HOUR_LOCK_TTL_MS, async () => {
+              await dispatchReleaseReminders(env);
+              return { done: true };
+            });
+          } catch (err) {
+            console.error('[release-reminder] cron failed:', err);
+          }
+
           // GitHub 原生 schedule 会延迟/跳过：由 Worker 主动 dispatch 同一 workflow。
           // 未配置 GITHUB_DISPATCH_TOKEN 时静默跳过，不影响其他任务。
           try {
@@ -316,7 +328,8 @@ export default {
               console.log(
                 `[retention] rate_limits=${r.rateLimits} post_views=${r.postViews} data_records=${r.dataRecords} ` +
                 `system_errors=${r.systemErrors} analytics=${r.analyticsEvents} ` +
-                `email_queue=${r.emailQueue} email_log=${r.emailLog} cron_locks=${r.cronLocks}`
+                `email_queue=${r.emailQueue} email_log=${r.emailLog} cron_locks=${r.cronLocks} ` +
+                `release_marks=${r.followReleaseMarks}`
               );
             }
           })

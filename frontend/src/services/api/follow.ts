@@ -7,6 +7,7 @@ import type {
   FollowEntityType,
   NotificationInboxData,
   NotificationPreferencesData,
+  NotificationSettingsData,
   ContentSubscriptionsData,
   ContentSubscriptionKind,
   ContentSubscription,
@@ -84,9 +85,15 @@ export const followApi = {
 };
 
 export const notificationApi = {
-  list: async (page: number, pageSize: number, unreadOnly = false): Promise<NotificationInboxData> => {
+  list: async (
+    page: number,
+    pageSize: number,
+    unreadOnly = false,
+    category = 'all'
+  ): Promise<NotificationInboxData> => {
+    const categoryQuery = category && category !== 'all' ? `&category=${encodeURIComponent(category)}` : '';
     const res = await apiClient.get<Envelope<NotificationInboxData>>(
-      `/notifications?page=${page}&pageSize=${pageSize}${unreadOnly ? '&unreadOnly=1' : ''}`
+      `/notifications?page=${page}&pageSize=${pageSize}${unreadOnly ? '&unreadOnly=1' : ''}${categoryQuery}`
     );
     return res.data;
   },
@@ -121,8 +128,8 @@ export const notificationApi = {
     return res.data;
   },
 
-  setSettings: async (emailHideDetails: boolean): Promise<NotificationPreferencesData> => {
-    const res = await apiClient.put<Envelope<NotificationPreferencesData>>('/notifications/settings', { emailHideDetails });
+  setSettings: async (patch: Partial<NotificationSettingsData>): Promise<NotificationPreferencesData> => {
+    const res = await apiClient.put<Envelope<NotificationPreferencesData>>('/notifications/settings', patch);
     return res.data;
   },
 
@@ -139,8 +146,17 @@ export const notificationApi = {
     await apiClient.post('/notifications/push/subscribe', subscription);
   },
 
-  pushUnsubscribe: async (): Promise<void> => {
-    await apiClient.delete('/notifications/push/subscribe');
+  /** 当前浏览器端点是否已登记到服务端；多设备下不能只信本机 PushManager */
+  pushStatus: async (endpoint: string): Promise<boolean> => {
+    const res = await apiClient.get<Envelope<{ registered: boolean }>>(
+      `/notifications/push/status?endpoint=${encodeURIComponent(endpoint)}`
+    );
+    return res.data.registered;
+  },
+
+  /** 只退订当前设备；其他电脑的订阅保持不动 */
+  pushUnsubscribe: async (endpoint: string): Promise<void> => {
+    await apiClient.delete('/notifications/push/subscribe', { endpoint });
   },
 
   sendTestEmail: async (): Promise<void> => {

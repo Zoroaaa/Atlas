@@ -28,6 +28,7 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
   const works = item.type === 'follow.new_work' || item.type === 'content.subscription'
     ? item.payload.works ?? []
     : [];
+  const isRelease = item.payload.kind === 'release';
   const relatedPostTitle = item.type.startsWith('community.') ? item.payload.postTitle : undefined;
   const target = notificationTargetPath(view);
 
@@ -75,10 +76,16 @@ export const NotificationDetailModal: React.FC<NotificationDetailModalProps> = (
                   <button
                     type="button"
                     onClick={() => onNavigate(searchPathForCode(work.code))}
-                    className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm text-surface-700 transition-colors hover:bg-surface-50 dark:text-surface-300 dark:hover:bg-surface-800/60"
+                    className="flex w-full flex-wrap items-baseline gap-2 px-3 py-2 text-left text-sm text-surface-700 transition-colors hover:bg-surface-50 dark:text-surface-300 dark:hover:bg-surface-800/60"
                   >
                     <span className="shrink-0 font-mono text-xs text-primary-600 dark:text-primary-400">{work.code}</span>
                     {work.title ? <span className="min-w-0 break-words">{work.title}</span> : null}
+                    {isRelease && work.date ? (
+                      <span className="ml-auto shrink-0 text-xs text-surface-400">
+                        {work.date}
+                        {work.daysLeft != null ? ` · ${t('notify:detail.releaseDays', { days: work.daysLeft })}` : ''}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               ))}

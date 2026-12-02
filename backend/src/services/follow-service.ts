@@ -9,7 +9,10 @@ import type { Env } from '@/types';
 import { getHtml, parseActressList, parseGrid, type JavItem } from '@/services/jav-utils';
 import { normalizeActressKeyword } from '@/services/actress-name-map';
 import { upsertWorksToLibrary } from '@/services/library-writer';
-import { sendPushToFollowUsers } from '@/services/push-service';
+import {
+  writeFollowNotifications,
+  type FollowNotificationRecipient,
+} from '@/services/follow-notification';
 
 const JAVBUS_BASE = 'https://www.javbus.com';
 
@@ -198,12 +201,23 @@ export interface SyncWatchOptions {
   tmdbApiKey?: string;
   /** 传入后才会尝试 Web Push；未配置 VAPID 时服务内部自动跳过 */
   env?: Env;
+  /** 定时任务传入 true：先收集本轮新作，全部抓完后按用户合并成一条通知 */
+  deferNotify?: boolean;
+}
+
+export interface FollowUpdateEntry {
+  key: string;
+  name: string;
+  entityType: FollowEntityType;
+  works: JavItem[];
 }
 
 export interface SyncResult {
   ok: boolean;
   baseline: boolean;
   newCount: number;
+  /** 本轮发现的新作；deferNotify 时由调用方统一合并通知 */
+  update?: FollowUpdateEntry;
 }
 
 /** 抓取一位关注对象并落库；发现新作时通知所有开启了站内提醒的关注者 */
@@ -304,80 +318,119 @@ export async function syncWatch(db: D1Database, key: string, options: SyncWatchO
     return { ok: true, baseline, newCount: baseline ? 0 : fresh.length };
   }
 
+  const update: FollowUpdateEntry = {
+    key: watch.key,
+    name: watch.name,
+    entityType,
+    works: fresh,
+  };
+
+  // 定时任务先把本轮所有对象的新作收齐，再按用户合并；手动触发仍即时通知
+  if (options.deferNotify) {
+    return { ok: true, baseline: false, newCount: fresh.length, update };
+  }
+
   try {
-    await notifyFollowers(db, watch, fresh, options.env);
+    await notifyFollowers(db, update, options.env);
   } catch (err) {
     // 通知失败不影响检测结果：作品已入库，本次新作下一轮不会重复推送，
     // 但也不能让通知写失败把整轮标记为抓取失败
     console.error(`[follow] notify followers failed for ${key}:`, err);
   }
-  return { ok: true, baseline: false, newCount: fresh.length };
+  return { ok: true, baseline: false, newCount: fresh.length, update };
+}
+
+interface FollowerRow {
+  user_id: string;
+  watch_key: string;
+  name: string;
+  in_app_enabled: number;
+  email_enabled: number;
+  email_verified: number;
+  push_enabled: number;
 }
 
 /**
- * 推送新作通知：站内按关注者批量写入，邮件按偏好入队。
+ * 把本轮发现的新作按用户聚合：同一用户关注多个对象时只生成一条通知。
  *
- * 用 INSERT ... SELECT 一次写完全部关注者，而不是逐人 emitNotification：
- * 单次 cron 的 D1 查询数因此与关注者数量无关（热门女优几百关注者也不会撑爆
- * 单次 invocation 的查询预算）。偏好语义与 emitNotification 保持一致：
- * 站内未设置 = 开启，邮件未设置 = 关闭且邮箱必须已验证。
- * id 只需唯一，交给 SQL 侧随机 hex，省掉逐行生成。
+ * 偏好语义与设置页一致：站内未设置 = 开启；邮件未设置 = 关闭且邮箱必须已验证；
+ * 推送未设置 = 关闭。user_follows.notify_in_app=0 表示静音该关注对象。
  */
-async function notifyFollowers(db: D1Database, watch: WatchRow, fresh: JavItem[], env?: Env): Promise<void> {
-  const codes = fresh.map((w) => w.code);
-  const preview = fresh.slice(0, 5).map((w) => `${w.code} ${w.title || ''}`.trim());
-  const body = preview.join('\n') + (fresh.length > preview.length ? `\n…共 ${fresh.length} 部` : '');
-  const payload = JSON.stringify({
-    key: watch.key,
-    entityType: entityTypeFromKey(watch.key) ?? 'actress',
-    name: watch.name,
-    count: fresh.length,
-    works: fresh.slice(0, 10).map((w) => ({ code: w.code, title: w.title, cover: w.cover, date: w.date })),
-  });
-  const title = `${watch.name} 有 ${fresh.length} 部新作`;
-  const dedupKey = `follow_new:${watch.key}:${fresh.length}:${codes[0]}`;
-  const now = Date.now();
+async function buildNewWorkRecipients(
+  db: D1Database,
+  updates: FollowUpdateEntry[]
+): Promise<FollowNotificationRecipient[]> {
+  const keys = updates.map((update) => update.key);
+  if (keys.length === 0) return [];
 
-  // 站内：notify_in_app 是"这位女优的提醒开关"（关闭 = 静音），用户级偏好再过滤一次
-  await db
+  const placeholders = keys.map(() => '?').join(',');
+  const rows = await db
     .prepare(
-      `INSERT OR IGNORE INTO notifications (id, user_id, type, title, body, payload, dedup_key, created_at)
-       SELECT lower(hex(randomblob(16))), f.user_id, 'follow.new_work', ?, ?, ?, ?, ?
+      `SELECT f.user_id, f.watch_key, w.name,
+              COALESCE(p.in_app, 1) AS in_app_enabled,
+              COALESCE(p.email, 0) AS email_enabled,
+              COALESCE(u.email_verified, 0) AS email_verified,
+              COALESCE(pp.enabled, 0) AS push_enabled
        FROM user_follows f
-       LEFT JOIN notification_preferences p
-         ON p.user_id = f.user_id AND p.type = 'follow.new_work'
-       WHERE f.watch_key = ? AND f.notify_in_app = 1
-         AND (p.in_app IS NULL OR p.in_app = 1)`
-    )
-    .bind(title, body, payload, dedupKey, now, watch.key)
-    .run();
-
-  // 邮件：默认关闭，只有显式开启且邮箱已验证的才入队，由邮件摘要合并发送。
-  // 渠道开关只认用户级 notification_preferences（与设置页一致）；
-  // user_follows.notify_email 无任何写入方，不能作为入队条件，否则邮件永远不会发出。
-  await db
-    .prepare(
-      `INSERT OR IGNORE INTO email_queue (id, user_id, type, title, body, payload, dedup_key, status, created_at)
-       SELECT lower(hex(randomblob(16))), f.user_id, 'follow.new_work', ?, ?, ?, ?, 'pending', ?
-       FROM user_follows f
+       JOIN actress_watch w ON w.key = f.watch_key
        JOIN users u ON u.id = f.user_id
        LEFT JOIN notification_preferences p
          ON p.user_id = f.user_id AND p.type = 'follow.new_work'
-       WHERE f.watch_key = ?
-         AND p.email = 1 AND u.email IS NOT NULL AND u.email_verified = 1`
+       LEFT JOIN notification_push_preferences pp
+         ON pp.user_id = f.user_id AND pp.type = 'follow.new_work'
+       WHERE f.watch_key IN (${placeholders}) AND f.notify_in_app = 1`
     )
-    .bind(title, body, payload, dedupKey, now, watch.key)
-    .run();
+    .bind(...keys)
+    .all<FollowerRow>();
 
-  // 推送：最多 20 条、5 并发；只发给开启了该类型推送且未静音该关注对象的订阅
-  if (env) {
-    await sendPushToFollowUsers(db, env, watch.key, 'follow.new_work', {
-      title,
-      body,
-      url: `/dashboard/follow-feed?entity=${encodeURIComponent(watch.key)}`,
-      tag: dedupKey,
-    }).catch((err) => console.error('[follow] push notify failed:', err));
+  const byWatch = new Map(updates.map((update) => [update.key, update]));
+  const byUser = new Map<string, FollowNotificationRecipient>();
+
+  for (const row of rows.results || []) {
+    const update = byWatch.get(row.watch_key);
+    if (!update) continue;
+
+    let recipient = byUser.get(row.user_id);
+    if (!recipient) {
+      recipient = {
+        userId: row.user_id,
+        inAppEnabled: row.in_app_enabled === 1,
+        emailEnabled: row.email_enabled === 1,
+        emailVerified: row.email_verified === 1,
+        pushEnabled: row.push_enabled === 1,
+        groups: [],
+      };
+      byUser.set(row.user_id, recipient);
+    }
+    if (row.in_app_enabled === 1) recipient.inAppEnabled = true;
+    if (row.email_enabled === 1) recipient.emailEnabled = true;
+    if (row.email_verified === 1) recipient.emailVerified = true;
+    if (row.push_enabled === 1) recipient.pushEnabled = true;
+    recipient.groups.push({ key: update.key, name: update.name, works: update.works });
   }
+
+  return [...byUser.values()].filter(
+    (recipient) => recipient.inAppEnabled || recipient.emailEnabled || recipient.pushEnabled
+  );
+}
+
+/** 把本轮所有对象的新作按用户合并后写入；返回涉及的接收者数量 */
+export async function notifyMergedNewWorks(
+  db: D1Database,
+  env: Env | undefined,
+  updates: FollowUpdateEntry[],
+  now = Date.now()
+): Promise<number> {
+  const groups = updates.filter((update) => update.works.length > 0);
+  if (groups.length === 0) return 0;
+  const recipients = await buildNewWorkRecipients(db, groups);
+  if (recipients.length === 0) return 0;
+  return writeFollowNotifications(db, env, recipients, 'new', now);
+}
+
+/** 单对象即时通知：与定时任务共用同一套合并格式 */
+async function notifyFollowers(db: D1Database, update: FollowUpdateEntry, env?: Env): Promise<void> {
+  await notifyMergedNewWorks(db, env, [update]);
 }
 
 /** 定时任务：检查最久没检查的一批（有关注者的）关注对象，失败按指数退避 */
@@ -398,16 +451,33 @@ export async function runWatchCheck(
 
   const keys = (due.results || []).map((r) => r.key);
   let failed = 0;
+  const updates: FollowUpdateEntry[] = [];
 
   // 5 个一批并发抓取，批间等待 10 秒：一轮 20 个拆成 4 批，避免瞬时打满 JavBus
   for (let i = 0; i < keys.length; i += FOLLOW.WATCH_GROUP_SIZE) {
     const group = keys.slice(i, i + FOLLOW.WATCH_GROUP_SIZE);
-    const results = await Promise.allSettled(group.map((key) => syncWatch(db, key, options)));
+    const results = await Promise.allSettled(
+      group.map((key) => syncWatch(db, key, { ...options, deferNotify: true }))
+    );
     for (const r of results) {
-      if (r.status === 'rejected' || !r.value.ok) failed++;
+      if (r.status === 'rejected') {
+        failed++;
+      } else {
+        if (!r.value.ok) failed++;
+        if (r.value.update) updates.push(r.value.update);
+      }
     }
     if (i + FOLLOW.WATCH_GROUP_SIZE < keys.length) {
       await new Promise((resolve) => setTimeout(resolve, FOLLOW.WATCH_GROUP_DELAY_MS));
+    }
+  }
+
+  // 所有对象抓完后统一合并：每个用户本轮最多一条新作通知
+  if (updates.length > 0) {
+    try {
+      await notifyMergedNewWorks(db, options.env, updates);
+    } catch (err) {
+      console.error('[follow] merged notify failed:', err);
     }
   }
 

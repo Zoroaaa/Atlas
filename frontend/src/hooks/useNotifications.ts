@@ -4,11 +4,12 @@ import { notificationApi, authApi, ApiError } from '@/services/api';
 import { useToast } from '@/hooks/useNotification';
 import i18next from 'i18next';
 import { useAuthStore } from '@/stores';
+import type { NotificationSettingsData } from '@/types';
 
 export const notificationKeys = {
   unread: (userId?: string) => ['notifications', 'unread', userId] as const,
-  inbox: (userId: string | undefined, page: number, pageSize: number, unreadOnly: boolean) =>
-    ['notifications', 'inbox', userId, page, pageSize, unreadOnly] as const,
+  inbox: (userId: string | undefined, page: number, pageSize: number, unreadOnly: boolean, category: string) =>
+    ['notifications', 'inbox', userId, page, pageSize, unreadOnly, category] as const,
   prefs: (userId?: string) => ['notifications', 'prefs', userId] as const,
 };
 
@@ -34,13 +35,19 @@ export function useUnreadCount() {
   });
 }
 
-/** 收件箱：仅在面板打开时请求，服务端分页 */
-export function useNotificationInbox(page: number, pageSize: number, enabled: boolean, unreadOnly = false) {
+/** 收件箱：仅在面板打开时请求，服务端分页与类型筛选 */
+export function useNotificationInbox(
+  page: number,
+  pageSize: number,
+  enabled: boolean,
+  unreadOnly = false,
+  category = 'all'
+) {
   const userId = useAuthStore((s) => s.user?.id);
 
   return useQuery({
-    queryKey: notificationKeys.inbox(userId, page, pageSize, unreadOnly),
-    queryFn: () => notificationApi.list(page, pageSize, unreadOnly),
+    queryKey: notificationKeys.inbox(userId, page, pageSize, unreadOnly, category),
+    queryFn: () => notificationApi.list(page, pageSize, unreadOnly, category),
     enabled: enabled && !!userId,
     staleTime: 30 * 1000,
     placeholderData: keepPreviousData,
@@ -119,7 +126,7 @@ export function useNotificationPreferenceActions() {
   });
 
   const setSettings = useMutation({
-    mutationFn: (emailHideDetails: boolean) => notificationApi.setSettings(emailHideDetails),
+    mutationFn: (patch: Partial<NotificationSettingsData>) => notificationApi.setSettings(patch),
     onSuccess: save,
     onError: () => toast.error(i18next.t('notify:prefs.saveFailed')),
   });
@@ -141,11 +148,17 @@ export function useNotificationPreferenceActions() {
     mutationFn: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
       notificationApi.pushSubscribe(subscription),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: notificationKeys.prefs(userId) }); },
-    onError: () => toast.error(i18next.t('notify:prefs.pushEnableFailed')),
+    onError: (err) => {
+      toast.error(
+        errorCode(err) === 'PUSH_LIMIT'
+          ? i18next.t('notify:prefs.pushLimitReached')
+          : i18next.t('notify:prefs.pushEnableFailed')
+      );
+    },
   });
 
   const unsubscribePush = useMutation({
-    mutationFn: () => notificationApi.pushUnsubscribe(),
+    mutationFn: (endpoint: string) => notificationApi.pushUnsubscribe(endpoint),
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: notificationKeys.prefs(userId) }); },
     onError: () => toast.error(i18next.t('notify:prefs.pushDisableFailed')),
   });

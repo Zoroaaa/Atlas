@@ -317,7 +317,8 @@ export async function runEmailDigest(env: Env): Promise<DigestRunResult> {
       `SELECT user_id, type, email FROM notification_preferences WHERE user_id IN (${placeholders})`
     ).bind(...userIds),
     db.prepare(
-      `SELECT user_id, email_hide_details FROM notification_settings WHERE user_id IN (${placeholders})`
+      `SELECT user_id, email_hide_details, quiet_hours_start, quiet_hours_end, utc_offset_minutes, digest_frequency
+       FROM notification_settings WHERE user_id IN (${placeholders})`
     ).bind(...userIds),
   ])) as unknown as [
     { results: Array<{ user_id: string; sent_24h: number | null; last_fail: number | null; last_sent: number | null }> },
@@ -325,7 +326,16 @@ export async function runEmailDigest(env: Env): Promise<DigestRunResult> {
     { results: Array<{ id: string; email: string | null; email_verified: number; settings: string | null }> },
     { results: Array<QueueRow & { user_id: string }> },
     { results: Array<{ user_id: string; type: string; email: number }> },
-    { results: Array<{ user_id: string; email_hide_details: number }> },
+    {
+      results: Array<{
+        user_id: string;
+        email_hide_details: number;
+        quiet_hours_start: number | null;
+        quiet_hours_end: number | null;
+        utc_offset_minutes: number;
+        digest_frequency: string;
+      }>;
+    },
   ];
 
   const aggMap = new Map((aggResult.results || []).map((r) => [r.user_id, r]));
@@ -343,7 +353,7 @@ export async function runEmailDigest(env: Env): Promise<DigestRunResult> {
     list.push(row);
     prefMap.set(row.user_id, list);
   }
-  const settingsMap = new Map((settingsResult.results || []).map((r) => [r.user_id, r.email_hide_details]));
+  const settingsMap = new Map((settingsResult.results || []).map((r) => [r.user_id, r]));
 
   for (const userId of userIds) {
     if (budget <= 0) break;
@@ -356,6 +366,27 @@ export async function runEmailDigest(env: Env): Promise<DigestRunResult> {
     if (consecutiveFails > 0 && recent?.last_fail) {
       const wait = EMAIL.FAIL_BACKOFF_BASE_MS * 2 ** Math.min(consecutiveFails - 1, EMAIL.FAIL_BACKOFF_MAX_EXP);
       if (now < recent.last_fail + wait) continue;
+    }
+
+    const userSettings = settingsMap.get(userId);
+    // 静默时段按用户本地时区判断；命中时保留队列，等下一轮再发
+    const quietStart = userSettings?.quiet_hours_start ?? null;
+    const quietEnd = userSettings?.quiet_hours_end ?? null;
+    if (quietStart != null && quietEnd != null && quietStart !== quietEnd) {
+      const offsetHours = Math.round((userSettings?.utc_offset_minutes ?? 0) / 60);
+      const localHour = (((Math.floor(now / 3600000) + offsetHours) % 24) + 24) % 24;
+      const inQuiet = quietStart < quietEnd
+        ? localHour >= quietStart && localHour < quietEnd
+        : localHour >= quietStart || localHour < quietEnd;
+      if (inQuiet) continue;
+    }
+    // 摘要频率：daily/weekly 限制最短发送间隔；instant 维持现有攒批节奏
+    const frequency = userSettings?.digest_frequency === 'daily' || userSettings?.digest_frequency === 'weekly'
+      ? userSettings.digest_frequency
+      : 'instant';
+    if (frequency !== 'instant' && recent?.last_sent) {
+      const minGap = frequency === 'daily' ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+      if (now - recent.last_sent < minGap) continue;
     }
 
     const user = userMap.get(userId);
@@ -373,7 +404,7 @@ export async function runEmailDigest(env: Env): Promise<DigestRunResult> {
     }
     if (allowed.length === 0 || !user?.email) continue;
 
-    const hideDetails = (settingsMap.get(userId) ?? 0) === 1;
+    const hideDetails = (userSettings?.email_hide_details ?? 0) === 1;
 
     const unsubscribeUrl = `${urls.backend}/api/email/unsubscribe?token=${encodeURIComponent(await createUnsubscribeToken(env.JWT_SECRET, userId))}`;
     const content = buildDigestEmail({

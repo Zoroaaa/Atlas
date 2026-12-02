@@ -351,29 +351,79 @@ export async function getEmailInfo(db: D1Database, userId: string): Promise<Emai
   };
 }
 
+export type DigestFrequency = 'instant' | 'daily' | 'weekly';
+
+export interface NotificationSettings {
+  emailHideDetails: boolean;
+  /** 本地静默起始小时（0-23）；与 quietHoursEnd 相同表示不启用 */
+  quietHoursStart: number | null;
+  quietHoursEnd: number | null;
+  /** 用户时区相对 UTC 的分钟偏移（东八区 480） */
+  utcOffsetMinutes: number;
+  digestFrequency: DigestFrequency;
+}
+
+const isDigestFrequency = (value: unknown): value is DigestFrequency =>
+  value === 'instant' || value === 'daily' || value === 'weekly';
+
 /** 读取通知设置；未设置时按默认值返回。 */
-export async function getSettings(db: D1Database, userId: string): Promise<{ emailHideDetails: boolean }> {
+export async function getSettings(db: D1Database, userId: string): Promise<NotificationSettings> {
   const row = await db
-    .prepare('SELECT email_hide_details FROM notification_settings WHERE user_id = ?')
+    .prepare(
+      `SELECT email_hide_details, quiet_hours_start, quiet_hours_end, utc_offset_minutes, digest_frequency
+       FROM notification_settings WHERE user_id = ?`
+    )
     .bind(userId)
-    .first<{ email_hide_details: number }>();
-  return { emailHideDetails: row?.email_hide_details === 1 };
+    .first<{
+      email_hide_details: number;
+      quiet_hours_start: number | null;
+      quiet_hours_end: number | null;
+      utc_offset_minutes: number;
+      digest_frequency: string;
+    }>();
+  return {
+    emailHideDetails: row?.email_hide_details === 1,
+    quietHoursStart: row?.quiet_hours_start ?? null,
+    quietHoursEnd: row?.quiet_hours_end ?? null,
+    utcOffsetMinutes: row?.utc_offset_minutes ?? 0,
+    digestFrequency: isDigestFrequency(row?.digest_frequency) ? row!.digest_frequency : 'instant',
+  };
 }
 
 /** 增量更新通知设置，未传字段沿用当前值。 */
 export async function setSettings(
   db: D1Database,
   userId: string,
-  patch: { emailHideDetails?: boolean }
+  patch: Partial<NotificationSettings>
 ): Promise<void> {
   const current = await getSettings(db, userId);
   const hide = patch.emailHideDetails ?? current.emailHideDetails;
+  const quietStart = patch.quietHoursStart !== undefined ? patch.quietHoursStart : current.quietHoursStart;
+  const quietEnd = patch.quietHoursEnd !== undefined ? patch.quietHoursEnd : current.quietHoursEnd;
+  const offset = patch.utcOffsetMinutes ?? current.utcOffsetMinutes;
+  const frequency = patch.digestFrequency ?? current.digestFrequency;
   await db
     .prepare(
-      `INSERT INTO notification_settings (user_id, email_hide_details, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET email_hide_details = excluded.email_hide_details, updated_at = excluded.updated_at`
+      `INSERT INTO notification_settings
+         (user_id, email_hide_details, quiet_hours_start, quiet_hours_end, utc_offset_minutes, digest_frequency, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         email_hide_details = excluded.email_hide_details,
+         quiet_hours_start = excluded.quiet_hours_start,
+         quiet_hours_end = excluded.quiet_hours_end,
+         utc_offset_minutes = excluded.utc_offset_minutes,
+         digest_frequency = excluded.digest_frequency,
+         updated_at = excluded.updated_at`
     )
-    .bind(userId, hide ? 1 : 0, Date.now())
+    .bind(
+      userId,
+      hide ? 1 : 0,
+      quietStart ?? null,
+      quietEnd ?? null,
+      offset,
+      frequency,
+      Date.now()
+    )
     .run();
 }
 

@@ -17,14 +17,61 @@ export interface NotificationView {
 /** 按类型和当前语言渲染通知文案（服务端存的 title/body 只作为兜底和邮件内容） */
 export function describeNotification(item: NotificationItem, t: TFunction): NotificationView {
   if (item.type === 'follow.new_work') {
+    interface WorkPayload {
+      code: string;
+      title?: string;
+      date?: string;
+      daysLeft?: number;
+    }
+    interface GroupPayload {
+      key?: string;
+      name?: string;
+      count?: number;
+      works?: WorkPayload[];
+    }
+
+    const groups = Array.isArray(item.payload.groups)
+      ? (item.payload.groups as GroupPayload[])
+      : [];
+    const works = (item.payload.works ?? []) as WorkPayload[];
+    const count = item.payload.count ?? (works.length || 1);
+    const isRelease = item.payload.kind === 'release';
     const name = item.payload.name ?? '';
-    const count = item.payload.count ?? 1;
-    const works = item.payload.works ?? [];
+
+    const title = groups.length > 1
+      ? t(isRelease ? 'notify:releaseBatch' : 'notify:followUpdates', {
+          entities: groups.length,
+          count,
+        })
+      : t(isRelease ? 'notify:releaseSingle' : 'notify:newWork', { name, count });
+
+    // 合并通知按「对象」分组展示；旧数据没有 groups 时退回番号列表
+    const body = groups.length > 0
+      ? groups.map((group) => {
+          const worksInGroup = group.works ?? [];
+          const lines = worksInGroup.slice(0, 3).map((work) => {
+            const base = `${work.code} ${work.title ?? ''}`.trim();
+            if (!isRelease) return base;
+            const meta = [work.date, work.daysLeft != null
+              ? t('notify:detail.releaseDays', { days: work.daysLeft })
+              : '']
+              .filter(Boolean)
+              .join('，');
+            return meta ? `${base}（${meta}）` : base;
+          });
+          // payload 只带前 10 部；后面的分组可能没有 works，只留数量提示
+          if (group.count && group.count > Math.min(worksInGroup.length, 3)) {
+            lines.push(t('notify:moreWorks', { count: group.count }));
+          }
+          return (groups.length > 1 ? [`【${group.name ?? ''}】`] : []).concat(lines).join('\n');
+        }).join('\n')
+      : works.slice(0, 3).map((work) => work.code).join('、') + (count > 3 ? '…' : '');
+
     return {
-      title: t('notify:newWork', { name, count }),
-      body: works.slice(0, 3).map((w) => w.code).join('、') + (count > 3 ? '…' : ''),
-      followKey: item.payload.key,
-      code: works[0]?.code,
+      title,
+      body,
+      followKey: groups.length > 1 ? undefined : groups[0]?.key ?? item.payload.key,
+      code: works[0]?.code ?? groups[0]?.works?.[0]?.code,
     };
   }
   if (item.type === 'content.subscription') {

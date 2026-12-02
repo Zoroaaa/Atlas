@@ -28,6 +28,41 @@ describe('describeNotification', () => {
     expect(view.body).toBe('ABC-001、ABC-002');
   });
 
+  it('多个关注对象的合并通知按对象分组，且不带上单个 key', () => {
+    const view = describeNotification({
+      ...base,
+      payload: {
+        count: 3,
+        works: [{ code: 'ABC-001', title: '一' }],
+        groups: [
+          { key: 'actress:a', name: '葵', count: 2, works: [{ code: 'ABC-001', title: '一' }, { code: 'ABC-002', title: '二' }] },
+          { key: 'series:s', name: '系列', count: 1, works: [{ code: 'XYZ-001', title: '三' }] },
+        ],
+      },
+    }, t);
+
+    expect(view.title).toBe('notify:followUpdates|{"entities":2,"count":3}');
+    expect(view.body).toBe('【葵】\nABC-001 一\nABC-002 二\n【系列】\nXYZ-001 三');
+    expect(view.followKey).toBeUndefined();
+  });
+
+  it('预售合并通知使用预售标题并展示发售日与剩余天数', () => {
+    const view = describeNotification({
+      ...base,
+      payload: {
+        kind: 'release',
+        name: '葵',
+        count: 1,
+        works: [{ code: 'ABC-001', title: '一', date: '2026-12-09', daysLeft: 7 }],
+        groups: [{ key: 'actress:a', name: '葵', count: 1, works: [{ code: 'ABC-001', title: '一', date: '2026-12-09', daysLeft: 7 }] }],
+      },
+    }, t);
+
+    expect(view.title).toBe('notify:releaseSingle|{"name":"葵","count":1}');
+    expect(view.body).toBe('ABC-001 一（2026-12-09，notify:detail.releaseDays|{"days":7}）');
+    expect(view.followKey).toBe('actress:a');
+  });
+
   it('内容订阅通知带出展示名与首条番号，无匹配时也能渲染标题', () => {
     const view = describeNotification({
       ...base,

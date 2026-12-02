@@ -44,6 +44,7 @@ import {
 import { findUserEmailInfo } from '@/repositories/user-repository';
 import {
   countPushSubscriptions,
+  deletePushSubscriptionByUserEndpoint,
   deletePushSubscriptionsByUser,
   findPushSubscriptionByEndpoint,
   upsertPushSubscription,
@@ -53,6 +54,14 @@ import { getPushPublicConfig, isPushConfigured } from '@/services/push-service';
 export const notificationRoutes = new Hono<{ Bindings: Env }>();
 
 notificationRoutes.use('*', authMiddleware);
+
+/** 收件箱类型筛选：category → 通知类型集合；site 只返回公告（公告不落在 notifications 表） */
+const INBOX_CATEGORY_TYPES: Record<string, string[]> = {
+  follow: ['follow.new_work'],
+  community: ['community.like', 'community.comment', 'community.favorite', 'community.report_resolved'],
+  feedback: ['feedback.reply'],
+  content: ['content.subscription'],
+};
 
 function parsePayload(raw: string): Record<string, unknown> {
   try {
@@ -74,13 +83,27 @@ notificationRoutes.get('/', async (c) => {
       Math.max(1, parseInt(c.req.query('pageSize') || '20', 10) || 20)
     );
     const unreadOnly = c.req.query('unreadOnly') === '1';
+    // 类型筛选在 SQL 侧完成；非法 category 回退 all，避免前端传错导致空列表
+    const rawCategory = c.req.query('category') || 'all';
+    const category = rawCategory === 'all' || rawCategory === 'site' || rawCategory in INBOX_CATEGORY_TYPES
+      ? rawCategory
+      : 'all';
+    const showNotifications = category !== 'site';
+    const typeFilter = showNotifications && category !== 'all' ? INBOX_CATEGORY_TYPES[category] : undefined;
+    const includeAnnouncements = category === 'all' || category === 'site';
     const offset = (page - 1) * pageSize;
 
     // 公告数量少，全部取出后与通知做一次有序合并；通知只需取到当前页末尾
     const [rows, total, announcementsInApp, unread] = await Promise.all([
-      listInboxNotifications(c.env.DB, user.userId, unreadOnly, offset + pageSize),
-      countInboxNotifications(c.env.DB, user.userId, unreadOnly),
-      isNotificationInAppEnabled(c.env.DB, user.userId, 'site.announcement'),
+      showNotifications
+        ? listInboxNotifications(c.env.DB, user.userId, unreadOnly, offset + pageSize, typeFilter)
+        : Promise.resolve([]),
+      showNotifications
+        ? countInboxNotifications(c.env.DB, user.userId, unreadOnly, typeFilter)
+        : Promise.resolve(0),
+      includeAnnouncements
+        ? isNotificationInAppEnabled(c.env.DB, user.userId, 'site.announcement')
+        : Promise.resolve(false),
       getUnreadCount(c.env.DB, user.userId),
     ]);
     const announcementRows = announcementsInApp
@@ -141,6 +164,28 @@ notificationRoutes.get('/push/key', async (c) => {
   return c.json(success(getPushPublicConfig(c.env)));
 });
 
+/**
+ * 当前浏览器端点是否已登记到服务端。
+ *
+ * 多设备场景不能只看本机 PushManager：本地有订阅但服务端没有（上次保存失败、
+ * 设备被清理）时，必须让前端回到「已授权、未订阅」，否则用户会看到假的已开启。
+ */
+notificationRoutes.get('/push/status', async (c) => {
+  const user = c.get('user');
+  const endpoint = (c.req.query('endpoint') || '').trim();
+
+  try {
+    if (!endpoint || endpoint.length > 2048) {
+      return c.json(success({ registered: false }));
+    }
+    const existing = await findPushSubscriptionByEndpoint(c.env.DB, endpoint);
+    return c.json(success({ registered: existing?.user_id === user.userId }));
+  } catch (err) {
+    console.error('Get push status error:', err);
+    return c.json(error('SERVER_ERROR', '获取推送状态失败'), 500);
+  }
+});
+
 /** 保存当前浏览器的推送订阅；同一 endpoint 重复提交只更新凭据 */
 notificationRoutes.post('/push/subscribe', async (c) => {
   const user = c.get('user');
@@ -191,18 +236,30 @@ notificationRoutes.post('/push/subscribe', async (c) => {
       userAgent: c.req.header('User-Agent')?.slice(0, 300) ?? null,
       now: Date.now(),
     });
-    return c.json(success({ subscribed: true }));
+    return c.json(success({ subscribed: true, devices: await countPushSubscriptions(c.env.DB, user.userId) }));
   } catch (err) {
     console.error('Save push subscription error:', err);
     return c.json(error('SERVER_ERROR', '保存推送订阅失败'), 500);
   }
 });
 
-/** 退订当前用户的全部浏览器推送 */
+/**
+ * 退订当前设备；不传 endpoint 时退回旧行为（清空该用户全部订阅）。
+ * 关闭一台电脑不能静默让其他电脑也收不到推送。
+ */
 notificationRoutes.delete('/push/subscribe', async (c) => {
   const user = c.get('user');
+
   try {
-    await deletePushSubscriptionsByUser(c.env.DB, user.userId);
+    const body = await c.req.json<{ endpoint?: unknown }>().catch(() => ({} as { endpoint?: unknown }));
+    const fromBody = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const endpoint = fromBody || (c.req.query('endpoint') || '').trim();
+
+    if (endpoint && endpoint.length <= 2048) {
+      await deletePushSubscriptionByUserEndpoint(c.env.DB, user.userId, endpoint);
+    } else {
+      await deletePushSubscriptionsByUser(c.env.DB, user.userId);
+    }
     return c.json(success({ subscribed: false }));
   } catch (err) {
     console.error('Delete push subscription error:', err);
@@ -335,11 +392,40 @@ notificationRoutes.put('/preferences', async (c) => {
 notificationRoutes.put('/settings', async (c) => {
   const user = c.get('user');
   try {
-    const body = await c.req.json<{ emailHideDetails?: unknown }>().catch(() => ({} as Record<string, unknown>));
-    if (typeof body.emailHideDetails !== 'boolean') {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const patch: Parameters<typeof setSettings>[2] = {};
+    const validHour = (value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 23);
+
+    if (body.emailHideDetails !== undefined) {
+      if (typeof body.emailHideDetails !== 'boolean') return c.json(error('VALIDATION_ERROR', '参数无效'), 400);
+      patch.emailHideDetails = body.emailHideDetails;
+    }
+    if (body.quietHoursStart !== undefined) {
+      if (!validHour(body.quietHoursStart)) return c.json(error('VALIDATION_ERROR', '静默起始时间无效'), 400);
+      patch.quietHoursStart = body.quietHoursStart as number | null;
+    }
+    if (body.quietHoursEnd !== undefined) {
+      if (!validHour(body.quietHoursEnd)) return c.json(error('VALIDATION_ERROR', '静默结束时间无效'), 400);
+      patch.quietHoursEnd = body.quietHoursEnd as number | null;
+    }
+    if (body.utcOffsetMinutes !== undefined) {
+      const offset = body.utcOffsetMinutes;
+      if (!Number.isInteger(offset) || (offset as number) < -840 || (offset as number) > 840) {
+        return c.json(error('VALIDATION_ERROR', '时区偏移无效'), 400);
+      }
+      patch.utcOffsetMinutes = offset as number;
+    }
+    if (body.digestFrequency !== undefined) {
+      if (body.digestFrequency !== 'instant' && body.digestFrequency !== 'daily' && body.digestFrequency !== 'weekly') {
+        return c.json(error('VALIDATION_ERROR', '摘要频率无效'), 400);
+      }
+      patch.digestFrequency = body.digestFrequency;
+    }
+    if (Object.keys(patch).length === 0) {
       return c.json(error('VALIDATION_ERROR', '参数无效'), 400);
     }
-    await setSettings(c.env.DB, user.userId, { emailHideDetails: body.emailHideDetails });
+
+    await setSettings(c.env.DB, user.userId, patch);
     return c.json(success(await preferencesPayload(c.env, user.userId)));
   } catch (err) {
     console.error('Set notification settings error:', err);

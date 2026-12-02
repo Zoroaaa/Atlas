@@ -81,6 +81,18 @@ export async function deletePushSubscriptionByEndpoint(db: D1Database, endpoint:
   await db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).run();
 }
 
+/** 只删除当前用户的指定设备，避免关闭一台电脑时清掉其他设备 */
+export async function deletePushSubscriptionByUserEndpoint(
+  db: D1Database,
+  userId: string,
+  endpoint: string
+): Promise<void> {
+  await db
+    .prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?')
+    .bind(userId, endpoint)
+    .run();
+}
+
 /** 推送成功：记录最近使用时间并清零失败计数 */
 export async function markPushSubscriptionSuccess(
   db: D1Database,
