@@ -13,7 +13,12 @@ import { notificationApi } from '@/services/api';
 import { describeNotification, notificationTargetPath } from '@/components/notifications/notificationView';
 import { NotificationDetailModal } from '@/components/notifications/NotificationDetailModal';
 import { formatRelativeTime } from '@/utils/relativeTime';
-import { resolvePushUi, type PushPermissionState } from './pushNotificationState';
+import {
+  classifyPushError,
+  resolvePushUi,
+  type PushErrorKey,
+  type PushPermissionState,
+} from './pushNotificationState';
 import type { NotificationItem } from '@/types';
 
 const PAGE_SIZE = 20;
@@ -248,6 +253,7 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
   const [permission, setPermission] = useState<PushPermissionState>('default');
   const [subscribed, setSubscribed] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [errorKey, setErrorKey] = useState<PushErrorKey | null>(null);
 
   const readPermission = useCallback((): PushPermissionState => {
     if (
@@ -312,7 +318,11 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
   const ui = resolvePushUi(permission, subscribed);
 
   const enable = async () => {
-    if (!config.publicKey) return;
+    setErrorKey(null);
+    if (!config.publicKey) {
+      setErrorKey('pushConfigInvalid');
+      return;
+    }
     try {
       let nextPermission: NotificationPermission = Notification.permission;
       if (nextPermission !== 'granted') {
@@ -320,11 +330,17 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
       }
       if (nextPermission !== 'granted') {
         setPermission(nextPermission);
+        setErrorKey('pushPermissionDenied');
         toast.error(t('notify:prefs.pushDenied'));
         return;
       }
       const registration = await waitForServiceWorker();
       const expectedKey = urlBase64ToUint8Array(config.publicKey);
+      // VAPID 公钥必须是 65 字节未压缩 P-256 点；密钥误填成私钥时浏览器会直接拒绝
+      if (expectedKey.length !== 65 || expectedKey[0] !== 4) {
+        setErrorKey('pushConfigInvalid');
+        return;
+      }
       let subscription = await registration.pushManager.getSubscription();
 
       // 浏览器里可能残留上一套 VAPID 密钥的订阅：直接复用会导致保存后仍收不到通知，
@@ -359,16 +375,19 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
         });
         setPermission('granted');
         setSubscribed(true);
+        setErrorKey(null);
       } catch (err) {
         // 服务端没有保存成功时，本地订阅也必须退掉，避免界面显示「已开启」但收不到
         if (created) await subscription.unsubscribe().catch(() => undefined);
         void refresh();
+        setErrorKey('pushEnableFailed');
         if (!posted) throw err;
       }
-    } catch {
+    } catch (err) {
       // 订阅失败时重新读取真实状态，避免界面停在乐观值
+      console.error('[push] subscribe failed', err);
       void refresh();
-      toast.error(t('notify:prefs.pushEnableFailed'));
+      setErrorKey(classifyPushError(err));
     }
   };
 
@@ -385,6 +404,7 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
       await unsubscribePush.mutateAsync(endpoint);
       await subscription.unsubscribe().catch(() => undefined);
       setSubscribed(false);
+      setErrorKey(null);
     } catch {
       void refresh();
       toast.error(t('notify:prefs.pushDisableFailed'));
@@ -413,7 +433,13 @@ const PushSettings: React.FC<{ config: { enabled: boolean; publicKey?: string } 
           ) : (
             <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">{t(`notify:prefs.${ui.messageKey}`)}</p>
           )}
+          {errorKey ? (
+            <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
+              {t(`notify:prefs.${errorKey}`)}
+            </p>
+          ) : null}
           <p className="mt-2 text-xs text-surface-500">{t('notify:prefs.pushHint')}</p>
+          <p className="mt-1 text-xs text-surface-500">{t('notify:prefs.pushTypesHint')}</p>
         </div>
       </div>
     </Card>

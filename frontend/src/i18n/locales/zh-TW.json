@@ -4276,6 +4276,10 @@
       "pushGrantedUnsubscribed": "瀏覽器已允許通知，但本裝置尚未訂閱，點擊「開啟瀏覽器通知」完成訂閱",
       "pushHint": "iOS 需要先將本站「加入主畫面」；關閉只影響目前裝置，其他電腦請在各自的設定裡關閉。",
       "pushLimitReached": "已達裝置上限，請先在其它裝置關閉推播後再試",
+      "pushTypesHint": "裝置訂閱只負責接收推播；還需要在下方為需要的通知類型打開「推播」開關。",
+      "pushPermissionDenied": "瀏覽器通知權限未授予，請在站點設定中允許通知後重試。",
+      "pushConfigInvalid": "推播金鑰設定無效，請聯絡管理員檢查 VAPID 公鑰。",
+      "pushServiceUnavailable": "瀏覽器推播服務連線失敗。Chrome/Edge 依賴 Google 推播服務，目前網路可能無法存取；可嘗試可存取 Google 服務的網路或改用 Firefox。站內與郵件提醒不受影響。",
       "pushEnableFailed": "開啟推播失敗，請稍後重試",
       "pushDisableFailed": "關閉推播失敗，請稍後重試"
     }

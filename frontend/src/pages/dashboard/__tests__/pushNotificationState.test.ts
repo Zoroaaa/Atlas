@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePushUi } from '../pushNotificationState';
+import { classifyPushError, resolvePushUi } from '../pushNotificationState';
 
 describe('resolvePushUi 推送状态展示', () => {
   it('未授权且无订阅：显示未开启，可开启', () => {
@@ -36,6 +36,20 @@ describe('resolvePushUi 推送状态展示', () => {
       showToggle: false,
       toggleAction: null,
     });
+  });
+
+  it('FCM 不可达的 AbortError 归类为推送服务不可用', () => {
+    expect(classifyPushError(new DOMException('Registration failed - push service error', 'AbortError')))
+      .toBe('pushServiceUnavailable');
+  });
+
+  it('权限拒绝与 VAPID 密钥无效分别归类', () => {
+    expect(classifyPushError(new DOMException('denied', 'NotAllowedError'))).toBe('pushPermissionDenied');
+    expect(classifyPushError(new DOMException('bad key', 'InvalidAccessError'))).toBe('pushConfigInvalid');
+  });
+
+  it('未知错误保持通用提示', () => {
+    expect(classifyPushError(new Error('boom'))).toBe('pushEnableFailed');
   });
 
   it('浏览器不支持：显示不支持', () => {

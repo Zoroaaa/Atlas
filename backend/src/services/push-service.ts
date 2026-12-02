@@ -33,13 +33,14 @@ const MAX_CONCURRENCY = 5;
 
 /** 是否同时配置了 VAPID 公钥与私钥 */
 export function isPushConfigured(env: Env): boolean {
-  return Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+  return Boolean(env.VAPID_PUBLIC_KEY?.trim() && env.VAPID_PRIVATE_KEY?.trim());
 }
 
 /** 下发给前端的推送配置；未配置时 enabled=false 且不暴露任何密钥 */
 export function getPushPublicConfig(env: Env): { enabled: boolean; publicKey?: string } {
   if (!isPushConfigured(env)) return { enabled: false };
-  return { enabled: true, publicKey: env.VAPID_PUBLIC_KEY };
+  // Secret 末尾可能带换行，浏览器对 applicationServerKey 的 Base64URL 解析不接受空白
+  return { enabled: true, publicKey: env.VAPID_PUBLIC_KEY!.trim() };
 }
 
 // ── 编码工具 ─────────────────────────────────────────────

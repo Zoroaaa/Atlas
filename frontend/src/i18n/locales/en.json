@@ -4276,6 +4276,10 @@
       "pushGrantedUnsubscribed": "Notifications are allowed in this browser, but this device is not subscribed yet. Tap Enable to finish.",
       "pushHint": "On iOS, add this site to your Home Screen first. Disabling only affects this device; turn it off separately on other computers.",
       "pushLimitReached": "Device limit reached. Disable push on another device first.",
+      "pushTypesHint": "Device subscription only receives push; turn on the “Push” switch for the notification types you need below.",
+      "pushPermissionDenied": "Notification permission is not granted. Allow notifications in site settings and try again.",
+      "pushConfigInvalid": "Push key configuration is invalid. Ask an administrator to check the VAPID public key.",
+      "pushServiceUnavailable": "Could not connect to the browser push service. Chrome/Edge rely on Google push, which may be unreachable on this network. Try a network that can reach Google services or use Firefox. In-app and email notifications are unaffected.",
       "pushEnableFailed": "Failed to enable push, please try again",
       "pushDisableFailed": "Failed to disable push, please try again"
     }

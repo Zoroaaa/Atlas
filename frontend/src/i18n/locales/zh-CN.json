@@ -4276,6 +4276,10 @@
       "pushGrantedUnsubscribed": "浏览器已允许通知，但本设备尚未订阅，点击「开启浏览器通知」完成订阅",
       "pushHint": "iOS 需要先把本站「添加到主屏幕」；关闭只影响当前设备，其他电脑请在各自的通知设置里关闭。",
       "pushLimitReached": "已达到设备上限，请先在其它设备关闭推送后再试",
+      "pushTypesHint": "设备订阅只负责接收推送；还需要在下方为需要的通知类型打开「推送」开关。",
+      "pushPermissionDenied": "浏览器通知权限未授予，请在站点设置中允许通知后重试。",
+      "pushConfigInvalid": "推送密钥配置无效，请联系管理员检查 VAPID 公钥。",
+      "pushServiceUnavailable": "浏览器推送服务连接失败。Chrome/Edge 依赖 Google 推送服务，当前网络可能无法访问；可尝试可访问 Google 服务的网络或改用 Firefox。站内与邮件提醒不受影响。",
       "pushEnableFailed": "开启推送失败，请稍后重试",
       "pushDisableFailed": "关闭推送失败，请稍后重试"
     }
