@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData, type QueryClie
 import { userApi } from '@/services/api';
 import { useAuthStore } from '@/stores';
 import { readPersisted, writePersisted, removePersistedByPrefix } from '@/utils/persistentCache';
-import type { FavoriteItem, FavoriteRef, AddFavoriteRequest } from '@/types';
+import type { FavoriteItem, FavoriteRef, FavoriteGroup, AddFavoriteRequest } from '@/types';
 import type { UpdateFavoriteStatusRequest } from '@codeseek/shared';
 
 export const FAVORITES_PAGE_SIZE = 10;
@@ -13,19 +13,28 @@ const FAV_CACHE_PREFIX = 'fav:';
 export const favoritesKeys = {
   all: ['favorites'] as const,
   index: (userId?: string) => ['favorites', 'index', userId] as const,
+  groups: (userId?: string) => ['favorites', 'groups', userId] as const,
   page: (userId: string | undefined, pageSize: number, page: number, opts?: FavoritesPageOpts) =>
-    ['favorites', 'page', userId, pageSize, page, opts?.q ?? '', opts?.sort ?? '', opts?.order ?? ''] as const,
+    ['favorites', 'page', userId, pageSize, page, opts?.q ?? '', opts?.sort ?? '', opts?.order ?? '', opts?.groupId ?? ''] as const,
 };
 
 export interface FavoritesPageOpts {
   q?: string;
   sort?: 'date' | 'title';
   order?: 'asc' | 'desc';
+  /** all / ungrouped / 分组 id；缺省等同于 all */
+  groupId?: string;
 }
 
 interface FavoritesPageData {
   favorites: FavoriteItem[];
   total: number;
+}
+
+interface FavoriteGroupsData {
+  groups: FavoriteGroup[];
+  total: number;
+  ungroupedCount: number;
 }
 
 /** 数据变化后：清本地持久缓存 + 让内存查询失效重取 */
@@ -34,9 +43,9 @@ export function invalidateFavorites(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: favoritesKeys.all });
 }
 
-/** 服务端分页；无搜索/排序参数时（主页面板）落本地持久缓存，带参数时（控制台）只走内存缓存 */
+/** 服务端分页；无搜索/排序/分组参数时（主页面板）落本地持久缓存，带参数时（控制台）只走内存缓存 */
 export function useFavoritesPage(page: number, pageSize = FAVORITES_PAGE_SIZE, opts: FavoritesPageOpts = {}) {
-  const persist = !opts.q && !opts.sort && !opts.order;
+  const persist = !opts.q && !opts.sort && !opts.order && !opts.groupId;
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const cacheKey = `${FAV_CACHE_PREFIX}page:${userId}:${pageSize}:${page}`;
@@ -75,6 +84,23 @@ export function useFavoriteIndex() {
     staleTime: FAVORITES_CACHE_TTL,
     initialData: () => readPersisted<FavoriteRef[]>(cacheKey, FAVORITES_CACHE_TTL)?.data,
     initialDataUpdatedAt: () => readPersisted<FavoriteRef[]>(cacheKey, FAVORITES_CACHE_TTL)?.cachedAt,
+  });
+}
+
+/** 收藏分组与计数；分组变更后由各 mutation 统一失效重取 */
+export function useFavoriteGroups() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userId = useAuthStore((s) => s.user?.id);
+
+  return useQuery({
+    queryKey: favoritesKeys.groups(userId),
+    queryFn: async (): Promise<FavoriteGroupsData> => {
+      const response = await userApi.getFavoriteGroups();
+      if (!response.success || !response.data) throw new Error('fetch favorite groups failed');
+      return response.data;
+    },
+    enabled: isAuthenticated && !!userId,
+    staleTime: 60 * 1000,
   });
 }
 
@@ -209,5 +235,73 @@ export function useUpdateFavoriteStatus() {
     onSuccess: () => {
       invalidateFavorites(queryClient);
     },
+  });
+}
+
+// ── 收藏分组变更 ─────────────────────────────
+// 分组与收藏分属两个查询，任何分组/归属变更都同时失效，避免列表与计数不同步
+
+export function useCreateFavoriteGroup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (name: string) => userApi.createFavoriteGroup(name),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useRenameFavoriteGroup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => userApi.renameFavoriteGroup(id, name),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useReorderFavoriteGroups() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ids: string[]) => userApi.reorderFavoriteGroups(ids),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useDeleteFavoriteGroup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => userApi.deleteFavoriteGroup(id),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useMoveFavoriteToGroup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, groupId }: { id: string; groupId: string | null }) =>
+      userApi.moveFavoriteToGroup(id, groupId),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useBatchMoveFavorites() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ ids, groupId }: { ids: string[]; groupId: string | null }) =>
+      userApi.batchMoveFavorites(ids, groupId),
+    onSuccess: () => invalidateFavorites(queryClient),
+  });
+}
+
+export function useBatchDeleteFavorites() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ids: string[]) => userApi.batchDeleteFavorites(ids),
+    onSuccess: () => invalidateFavorites(queryClient),
   });
 }

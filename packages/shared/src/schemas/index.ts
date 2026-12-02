@@ -26,6 +26,12 @@ import {
   updateSearchHistorySchema,
   batchDeleteSearchHistorySchema,
   updateFavoriteStatusSchema,
+  createFavoriteGroupSchema,
+  renameFavoriteGroupSchema,
+  reorderFavoriteGroupsSchema,
+  moveFavoriteGroupSchema,
+  batchFavoriteIdsSchema,
+  batchMoveFavoritesSchema,
   updateSourceConfigSchema,
 } from './user';
 import { searchSchema } from './search';
@@ -98,6 +104,12 @@ export const schemas = {
     updateSearchHistory: updateSearchHistorySchema,
     batchDeleteSearchHistory: batchDeleteSearchHistorySchema,
     updateFavoriteStatus: updateFavoriteStatusSchema,
+    createFavoriteGroup: createFavoriteGroupSchema,
+    renameFavoriteGroup: renameFavoriteGroupSchema,
+    reorderFavoriteGroups: reorderFavoriteGroupsSchema,
+    moveFavoriteGroup: moveFavoriteGroupSchema,
+    batchDeleteFavorites: batchFavoriteIdsSchema,
+    batchMoveFavorites: batchMoveFavoritesSchema,
     updateSourceConfig: updateSourceConfigSchema,
   },
 

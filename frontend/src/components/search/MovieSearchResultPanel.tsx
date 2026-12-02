@@ -36,8 +36,13 @@ import {
   EmptyBlock,
   Segmented,
   IconAction,
+  GroupedFilterBar,
 } from '@/components/workbench';
+import { useResultControls } from '@/hooks/useResultControls';
 import { MovieGroupedView } from './MovieGroupedView';
+import type { MovieWorkSort } from './MovieGroupedView';
+
+const MOVIE_WORK_SORTS = ['default', 'rating', 'date'] as const;
 
 const ratingColor = (n: number) =>
   n >= 8 ? 'text-success-400' : n >= 6 ? 'text-warning-400' : 'text-surface-400';
@@ -143,6 +148,10 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
   onLoginRequired,
 }) => {
   const { t } = useTranslation(['search']);
+  const { sort: workSort, setSort: setWorkSort } = useResultControls<MovieWorkSort, never>({
+    sortValues: MOVIE_WORK_SORTS,
+    defaultSort: 'default',
+  });
   const [selectedItem, setSelectedItem] = useState<TMDBResult | null>(data.results[0] ?? null);
   const [resourcePage, setResourcePage] = useState(1);
   const [showAllResources, setShowAllResources] = useState(false);
@@ -268,6 +277,19 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
         />
       </PanelSection>
 
+      {hasGrouped ? (
+        <GroupedFilterBar
+          sortLabel={t('search:movie.workSort')}
+          sortOptions={[
+            { value: 'default', label: t('search:movie.sortDefault') },
+            { value: 'rating', label: t('search:movie.sortByRating') },
+            { value: 'date', label: t('search:movie.sortByDate') },
+          ]}
+          sortValue={workSort}
+          onSortChange={(value) => setWorkSort(value as MovieWorkSort)}
+        />
+      ) : null}
+
       {errorNotices.length > 0 ? (
         <div className="space-y-1.5 px-4 pb-3 pt-2 sm:px-5">
           {errorNotices.slice(0, 3).map((notice) => (
@@ -294,6 +316,7 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
           isAuthenticated={isAuthenticated}
           favorites={favorites}
           onToggleFavorite={onToggleFavorite}
+          workSort={workSort}
         />
       ) : null}
 

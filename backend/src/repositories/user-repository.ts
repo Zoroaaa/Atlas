@@ -356,6 +356,8 @@ export async function deleteAccountCascade(db: D1Database, userId: string): Prom
     db.prepare('DELETE FROM email_change_requests WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM password_reset_logs WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM user_favorite_group_items WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM user_favorite_groups WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM user_favorites WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM user_search_history WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM user_search_source_configs WHERE user_id = ?').bind(userId),

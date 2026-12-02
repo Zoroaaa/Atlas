@@ -3,7 +3,7 @@
  *
  * 封面按宽高比自适应；实体点击复用 JavEntityWorksPanel；回源按钮仅在详情来自本地库时出现。
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   Magnet, Film, Calendar, Clock, User, Building2,
   Tag, Star, ExternalLink, Copy, Check, Loader2,
@@ -18,11 +18,13 @@ import {
   copyToClipboard,
 } from '@/utils/magnet';
 import { ProxyImage, Modal } from '@/components/ui';
-import { PanelSection, ResourceRow, Chip, CountBadge, EmptyBlock, LoadingBlock } from '@/components/workbench';
+import { PanelSection, ResourceRow, Chip, CountBadge, EmptyBlock, LoadingBlock, GroupedFilterBar } from '@/components/workbench';
 import { ShareToCommunityButton } from '@/components/community';
 import { getProxyImageUrl } from '@/utils/imageProxy';
+import { sizeToBytes } from '@/utils/size';
 import { clsx } from 'clsx';
 import { JavEntityWorksPanel } from './JavEntityWorksPanel';
+import { JavRankingHistory } from './JavRankingHistory';
 import { JavActressList, JavPlayOnlineEntry, JavTagButton, JAV_ENTITY_LINK_CLASS } from './JavDetailShared';
 
 const resolveUrl = (relativePath: string, referenceUrl: string): string => {
@@ -50,6 +52,8 @@ interface JavDetailPanelProps {
   onCodeClick?: (code: string) => void;
   /** 点击演员：复用现有的女优搜索卡片路径 */
   onActressClick?: (name: string) => void;
+  /** 是否按需展示该番号的近期排名趋势（默认关闭，避免列表场景额外请求） */
+  showRankingHistory?: boolean;
 }
 
 const findEntityPath = (links: JavEntityLink[] | undefined, name?: string): string | undefined => {
@@ -170,13 +174,28 @@ function InfoRow({
 
 // ── 磁力列表 ───────────────────────────────────────────────────────
 
+type MagnetSort = 'default' | 'size' | 'date' | 'name';
+
 const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
   const { t } = useTranslation(['jav']);
   const [showAll, setShowAll] = useState(false);
   const [playModal, setPlayModal] = useState<{ magnet: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sortBy, setSortBy] = useState<MagnetSort>('default');
+  const [hdOnly, setHdOnly] = useState(false);
 
-  const displayed = showAll ? magnets : magnets.slice(0, 5);
+  // 磁力排序/筛选是详情内的局部交互；该组件在单测中无 Router，不能用 URL 状态
+  const hdCount = magnets.filter((item) => item.isHD).length;
+  const processed = useMemo(() => {
+    const base = hdOnly ? magnets.filter((item) => item.isHD) : magnets;
+    const sorted = [...base];
+    if (sortBy === 'size') sorted.sort((a, b) => sizeToBytes(b.size) - sizeToBytes(a.size));
+    else if (sortBy === 'date') sorted.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    else if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted;
+  }, [magnets, sortBy, hdOnly]);
+
+  const displayed = showAll ? processed : processed.slice(0, 5);
 
   const handleCopyMagnet = useCallback(async (magnet: string) => {
     const ok = await copyToClipboard(magnet);
@@ -202,13 +221,37 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
 
   return (
     <div className="space-y-1">
+      <GroupedFilterBar
+        className="!px-0 !pb-2"
+        sortLabel={t('jav:detail.magnetSort')}
+        sortOptions={[
+          { value: 'default', label: t('jav:detail.magnetSortDefault') },
+          { value: 'size', label: t('jav:detail.magnetSortBySize') },
+          { value: 'date', label: t('jav:detail.magnetSortByDate') },
+          { value: 'name', label: t('jav:detail.magnetSortByName') },
+        ]}
+        sortValue={sortBy}
+        onSortChange={(value) => setSortBy(value as MagnetSort)}
+        filterOptions={hdCount > 0 ? [
+          { value: 'all', label: t('jav:detail.magnetFilterAll'), count: magnets.length },
+          { value: 'hd', label: t('jav:detail.magnetFilterHd'), count: hdCount },
+        ] : undefined}
+        filterValue={hdOnly ? 'hd' : 'all'}
+        onFilterChange={(value) => setHdOnly(value === 'hd')}
+      />
+
       {/* 表头 */}
       <div className="hidden grid-cols-[minmax(0,1fr)_120px] items-center gap-2 border-b border-surface-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-surface-400 dark:border-surface-800 sm:grid">
         <span>{t('jav:detail.magnetName')}</span>
         <span className="text-right">{t('jav:detail.actions')}</span>
       </div>
 
-      {displayed.map((m, i) => (
+      {processed.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 py-4 text-surface-400">
+          <Magnet className="h-4 w-4 opacity-40" />
+          <p className="text-xs">{t('jav:detail.magnetFilterEmpty')}</p>
+        </div>
+      ) : displayed.map((m, i) => (
         <ResourceRow
           key={`${m.magnet}-${i}`}
           badges={m.isHD ? <Chip tone="source" size="xs">HD</Chip> : undefined}
@@ -239,16 +282,16 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
         />
       ))}
 
-      {magnets.length > 5 && (
+      {processed.length > 5 ? (
         <button
           onClick={() => setShowAll(!showAll)}
           className="w-full flex items-center justify-center gap-1.5 py-2 text-xs text-surface-400 hover:text-primary-500 hover:bg-surface-50 dark:hover:bg-surface-800/40 rounded-lg transition-all"
         >
           {showAll
-            ? <><ChevronUp className="w-3.5 h-3.5" />{t('jav:detail.collapseMagnets', { count: magnets.length })}</>
-            : <><ChevronDown className="w-3.5 h-3.5" />{t('jav:detail.expandMagnets', { count: magnets.length })}</>}
+            ? <><ChevronUp className="w-3.5 h-3.5" />{t('jav:detail.collapseMagnets', { count: processed.length })}</>
+            : <><ChevronDown className="w-3.5 h-3.5" />{t('jav:detail.expandMagnets', { count: processed.length })}</>}
         </button>
-      )}
+      ) : null}
 
       {/* WebTor 播放提示弹窗 */}
       <Modal
@@ -324,7 +367,7 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
 // ── 主组件 ─────────────────────────────────────────────────────────
 
 /** JAV 番号详情：加载/未找到/失败/成功四种状态与磁力操作 */
-export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, onClose, onRetry, onFavorite, isFavorited, isAuthenticated = true, onLoginRequired, onPullExternal, isPullingExternal = false, onCodeClick, onActressClick }) => {
+export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, onClose, onRetry, onFavorite, isFavorited, isAuthenticated = true, onLoginRequired, onPullExternal, isPullingExternal = false, onCodeClick, onActressClick, showRankingHistory = false }) => {
   const { t } = useTranslation(['jav']);
   // 封面按真实比例自适应：横版封面独占一行完整展示，竖版封面与信息并排
   const [coverLandscape, setCoverLandscape] = useState(false);
@@ -443,6 +486,12 @@ export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, 
           <X className="h-4 w-4" />
         </button>
       </header>
+
+      {showRankingHistory && detail ? (
+        <div className="border-t border-surface-100 px-4 pt-2.5 dark:border-surface-800/70 sm:px-5">
+          <JavRankingHistory code={detail.code} />
+        </div>
+      ) : null}
 
       {status === 'loading' ? (
         <div className="px-4 pb-4 sm:px-5 sm:pb-5">

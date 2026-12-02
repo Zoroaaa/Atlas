@@ -40,8 +40,11 @@ const AdminManager = lazy(() => import('@/pages/admin/AdminManager').then((m) =>
 const AdminPanelOverview = lazy(() => import('@/pages/admin/AdminPanelOverview').then((m) => ({ default: m.AdminPanelOverview })));
 const CommunityManager = lazy(() => import('@/pages/community/CommunityManager').then((m) => ({ default: m.CommunityManager })));
 const PostDetailPage = lazy(() => import('@/pages/community/PostDetailPage').then((m) => ({ default: m.PostDetailPage })));
+const CommunityAuthorPage = lazy(() => import('@/pages/CommunityAuthorPage').then((m) => ({ default: m.CommunityAuthorPage })));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DiscoverPage = lazy(() => import('@/pages/DiscoverPage').then((m) => ({ default: m.DiscoverPage })));
+const JavEntityPage = lazy(() => import('@/pages/JavEntityPage').then((m) => ({ default: m.JavEntityPage })));
+const JavActressPage = lazy(() => import('@/pages/JavActressPage').then((m) => ({ default: m.JavActressPage })));
 
 const RouteLoading: React.FC = () => (
   <div className="flex min-h-[40vh] items-center justify-center">
@@ -265,6 +268,18 @@ const App: React.FC = () => {
             <Navigate to="/discover/recommend" replace />
           </GuardRoute>
         } />
+        {/* 实体聚合页与女优入口必须排在 /discover/:section 之前，避免被当作普通分区。
+            :kind/* 用 splat 兼容含斜杠的旧 key（如 director/director/fh），页面内再归一化。 */}
+        <Route path="/discover/entity/:kind/*" element={
+          <GuardRoute>
+            {withSuspense(<JavEntityPage />)}
+          </GuardRoute>
+        } />
+        <Route path="/discover/actress/:name" element={
+          <GuardRoute>
+            {withSuspense(<JavActressPage />)}
+          </GuardRoute>
+        } />
         <Route path="/discover/:section" element={
           <GuardRoute>
             {withSuspense(<DiscoverPage />)}
@@ -314,6 +329,7 @@ const App: React.FC = () => {
           <Route path="my-favorites" element={withSuspense(<CommunityManager />)} />
           <Route path="tags" element={withSuspense(<CommunityManager />)} />
           <Route path="post/:postId" element={withSuspense(<PostDetailPage />)} />
+          <Route path="author/:userId" element={withSuspense(<CommunityAuthorPage />)} />
         </Route>
         
         <Route path="/admin-panel" element={<GuardRoute requiredRole='admin'><AdminPanelLayout /></GuardRoute>}>

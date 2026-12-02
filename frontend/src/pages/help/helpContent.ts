@@ -50,7 +50,7 @@ export const HELP_CATEGORIES: HelpCategoryDef[] = [
   {
     id: 'detail',
     icon: FileText,
-    sections: ['detail-page', 'library-detail', 'play-online'],
+    sections: ['detail-page', 'library-detail', 'entity-page', 'play-online'],
   },
   {
     id: 'community',

@@ -4,6 +4,7 @@
  * 约束：未传入 onLike / onFavorite 时不渲染对应按钮，避免无效点击。
  */
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { Heart, Star, MessageSquare, Eye, Bookmark, Users, Film, Tv, BookOpen, Library, Download } from 'lucide-react';
@@ -166,13 +167,28 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onLike, onFavorite, on
         )}
 
         <div className="flex items-center gap-2">
-          {/* users 表没有头像列，后端也不返回 userAvatar；统一用首字母占位 */}
-          <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#d4a853] to-[#f59e0b] flex items-center justify-center text-[10px] font-bold text-white">
+          {/* users 表没有头像列，后端也不返回 userAvatar；统一用首字母占位。
+              头像与作者名都可进入作者主页，头像补 aria-label 保证键盘与读屏可用。 */}
+          <Link
+            to={`/community/author/${post.userId}`}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={t('communityPages:postCard.viewAuthor', {
+              name: post.userName || t('communityPages:postCard.anonymous'),
+            })}
+            title={t('communityPages:postCard.viewAuthor', {
+              name: post.userName || t('communityPages:postCard.anonymous'),
+            })}
+            className="w-6 h-6 shrink-0 rounded-full bg-gradient-to-br from-[#d4a853] to-[#f59e0b] flex items-center justify-center text-[10px] font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+          >
             {post.userName?.charAt(0)?.toUpperCase() || '?'}
-          </div>
-          <span className="text-xs text-stone-600 dark:text-stone-400 truncate flex-1">
+          </Link>
+          <Link
+            to={`/community/author/${post.userId}`}
+            onClick={(event) => event.stopPropagation()}
+            className="text-xs text-stone-600 hover:text-primary-500 dark:text-stone-400 dark:hover:text-primary-300 truncate flex-1"
+          >
             {post.userName || t('communityPages:postCard.anonymous')}
-          </span>
+          </Link>
           <span className="text-xs text-stone-400 whitespace-nowrap">{formatDate(post.createdAt)}</span>
         </div>
 

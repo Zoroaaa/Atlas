@@ -336,11 +336,24 @@ function UngroupedMovieResources({ resources }: { resources: ResourceItem[] }) {
 
 // ─── main component ──────────────────────────────────────────────────────────
 
+export type MovieWorkSort = 'default' | 'rating' | 'date';
+
 interface MovieGroupedViewProps {
   data: MovieEnrichedData;
   isAuthenticated?: boolean;
   favorites?: FavoriteRef[];
   onToggleFavorite?: (item: TMDBResult) => void;
+  /** 作品级排序；默认保持后端相关度顺序 */
+  workSort?: MovieWorkSort;
+}
+
+/** 按作品维度排序分组；缺值排在末尾 */
+function sortWorks<T extends { subject: TMDBResult }>(groups: T[], sort: MovieWorkSort): T[] {
+  if (sort === 'default') return groups;
+  const sorted = [...groups];
+  if (sort === 'rating') sorted.sort((a, b) => (b.subject.rating || 0) - (a.subject.rating || 0));
+  else if (sort === 'date') sorted.sort((a, b) => (b.subject.year || '').localeCompare(a.subject.year || ''));
+  return sorted;
 }
 
 export const MovieGroupedView: React.FC<MovieGroupedViewProps> = ({
@@ -348,6 +361,7 @@ export const MovieGroupedView: React.FC<MovieGroupedViewProps> = ({
   isAuthenticated = false,
   favorites = [],
   onToggleFavorite,
+  workSort = 'default',
 }) => {
   const { t } = useTranslation(['search']);
   const grouped = data.grouped;
@@ -358,8 +372,8 @@ export const MovieGroupedView: React.FC<MovieGroupedViewProps> = ({
     return favorites.some(f => f.url === url);
   };
 
-  const withResources = grouped.groups.filter(g => g.resources.length > 0);
-  const withoutResources = grouped.groups.filter(g => g.resources.length === 0);
+  const withResources = sortWorks(grouped.groups.filter(g => g.resources.length > 0), workSort);
+  const withoutResources = sortWorks(grouped.groups.filter(g => g.resources.length === 0), workSort);
 
   return (
     <div>

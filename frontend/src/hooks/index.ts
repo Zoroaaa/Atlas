@@ -22,7 +22,7 @@ export {
 } from './useNotifications';
 export { useSearchMutation } from './useSearchQuery';
 export type { SearchMutationVars } from './useSearchQuery';
-export { useFavorites as useFavoritesQuery, useFavoritesPage, useFavoriteIndex, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, favoritesKeys, invalidateFavorites, FAVORITES_PAGE_SIZE } from './useFavoritesQuery';
+export { useFavorites as useFavoritesQuery, useFavoritesPage, useFavoriteIndex, useFavoriteGroups, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, useCreateFavoriteGroup, useRenameFavoriteGroup, useReorderFavoriteGroups, useDeleteFavoriteGroup, useMoveFavoriteToGroup, useBatchMoveFavorites, useBatchDeleteFavorites, favoritesKeys, invalidateFavorites, FAVORITES_PAGE_SIZE } from './useFavoritesQuery';
 export { useSearchHistory, useSearchHistoryPage, useSearchHistoryStats, SEARCH_HISTORY_PAGE_SIZE, useClearSearchHistory, useDeleteSearchHistoryItem, useBatchDeleteSearchHistory, searchHistoryKeys } from './useSearchHistoryQuery';
 export { useSourcesWithUserConfig, useUserSourceTree, useAdminSourceTree, sourcesKeys } from './useSourcesQuery';
 export { useSearchFlow } from './useSearchFlow';

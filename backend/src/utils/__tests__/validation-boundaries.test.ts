@@ -6,10 +6,15 @@ import {
   addFavoriteSchema,
   updateSearchHistorySchema,
   batchDeleteSearchHistorySchema,
+  createFavoriteGroupSchema,
+  moveFavoriteGroupSchema,
+  batchMoveFavoritesSchema,
+  batchFavoriteIdsSchema,
 } from '@codeseek/shared/schemas';
 import { VALIDATION_RULES } from '@codeseek/shared';
 
 const F = VALIDATION_RULES.FAVORITES;
+const FG = VALIDATION_RULES.FAVORITE_GROUPS;
 
 const baseFavorite = {
   title: '示例收藏',
@@ -57,5 +62,39 @@ describe('batchDeleteSearchHistorySchema 边界', () => {
     const ids101 = Array.from({ length: 101 }, (_, i) => `id-${i}`);
     expect(batchDeleteSearchHistorySchema.safeParse({ ids: ids100 }).success).toBe(true);
     expect(batchDeleteSearchHistorySchema.safeParse({ ids: ids101 }).success).toBe(false);
+  });
+});
+
+describe('收藏分组 schema 边界', () => {
+  it('分组名 trim 后为空被拒绝', () => {
+    expect(createFavoriteGroupSchema.safeParse({ name: '   ' }).success).toBe(false);
+  });
+
+  it('分组名达到上限通过，超过上限失败', () => {
+    expect(createFavoriteGroupSchema.safeParse({ name: '组'.repeat(FG.NAME_MAX_LENGTH) }).success).toBe(true);
+    expect(createFavoriteGroupSchema.safeParse({ name: '组'.repeat(FG.NAME_MAX_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it('groupId 允许显式 null（移回未分组），空字符串被拒绝', () => {
+    expect(moveFavoriteGroupSchema.safeParse({ groupId: null }).success).toBe(true);
+    expect(moveFavoriteGroupSchema.safeParse({ groupId: '' }).success).toBe(false);
+  });
+
+  it('批量移动必须同时提供收藏 id 与目标分组', () => {
+    expect(batchMoveFavoritesSchema.safeParse({ ids: ['fav-1'], groupId: null }).success).toBe(true);
+    expect(batchMoveFavoritesSchema.safeParse({ ids: [] , groupId: 'g1' }).success).toBe(false);
+    expect(batchMoveFavoritesSchema.safeParse({ ids: ['fav-1'] }).success).toBe(false);
+  });
+
+  it('批量收藏操作上限为 100 条', () => {
+    const ids100 = Array.from({ length: 100 }, (_, i) => `id-${i}`);
+    const ids101 = Array.from({ length: 101 }, (_, i) => `id-${i}`);
+    expect(batchFavoriteIdsSchema.safeParse({ ids: ids100 }).success).toBe(true);
+    expect(batchFavoriteIdsSchema.safeParse({ ids: ids101 }).success).toBe(false);
+  });
+
+  it('新增收藏允许携带 groupId', () => {
+    expect(addFavoriteSchema.safeParse({ ...baseFavorite, groupId: 'g1' }).success).toBe(true);
+    expect(addFavoriteSchema.safeParse({ ...baseFavorite, groupId: null }).success).toBe(true);
   });
 });

@@ -53,11 +53,18 @@ export const MainSearchPage: React.FC = () => {
 
   // ── URL 同步 ─────────────────────────────
   const programmaticUrlRef = useRef(false);
+  // 已处理过的搜索签名（tab|q|sub）：排序/筛选只改 sort/filter，不改变签名，避免重复发起搜索
+  const lastHandledUrlRef = useRef<string | null>(null);
   const handleSearchUrlSync = useCallback((keyword: string, subMode?: JavSubMode) => {
     programmaticUrlRef.current = true;
-    const params: Record<string, string> = { tab: activeTab, q: keyword };
-    if (activeTab === 'jav') params.sub = subMode ?? javSubMode;
-    setSearchParams(params, { replace: true });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', activeTab);
+      next.set('q', keyword);
+      if (activeTab === 'jav') next.set('sub', subMode ?? javSubMode);
+      else next.delete('sub');
+      return next;
+    }, { replace: true });
   }, [setSearchParams, activeTab, javSubMode]);
 
   const searchFlow = useSearchFlow({
@@ -139,9 +146,18 @@ export const MainSearchPage: React.FC = () => {
       if (overrideSubMode !== javSubMode) setJavSubMode(overrideSubMode);
     }
 
+    const signature = `${nextTab ?? activeTab}|${qParam ?? ''}|${overrideSubMode ?? ''}`;
     const isProgrammatic = programmaticUrlRef.current;
-    if (isProgrammatic) programmaticUrlRef.current = false;
-    if (!qParam || isProgrammatic) return;
+    if (isProgrammatic) {
+      programmaticUrlRef.current = false;
+      // 主动搜索已由调用方发起，仅记录签名，避免随后 sort/filter 变化被误判成新搜索
+      if (qParam) lastHandledUrlRef.current = signature;
+      return;
+    }
+    if (!qParam) return;
+    // 刷新/前进后退时仅当搜索签名变化才重新请求，排序/筛选切换不触发搜索
+    if (lastHandledUrlRef.current === signature) return;
+    lastHandledUrlRef.current = signature;
 
     searchFlow.setKeyword(qParam);
     searchFlow.handleSearch(qParam, 1, overrideSubMode);
@@ -155,11 +171,19 @@ export const MainSearchPage: React.FC = () => {
   const handleTabChange = useCallback((tab: SearchTabType) => {
     if (tab === 'community') { navigate('/community'); return; }
     setActiveTab(tab);
-    const params: Record<string, string> = { tab };
-    if (searchFlow.keyword.trim()) params.q = searchFlow.keyword.trim();
-    if (tab === 'jav') params.sub = javSubMode;
     programmaticUrlRef.current = true;
-    setSearchParams(params, { replace: true });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tab);
+      if (searchFlow.keyword.trim()) next.set('q', searchFlow.keyword.trim());
+      else next.delete('q');
+      if (tab === 'jav') next.set('sub', javSubMode);
+      else next.delete('sub');
+      // 类别切换后上一类的 sort/filter 枚举不再适用，必须清掉
+      next.delete('sort');
+      next.delete('filter');
+      return next;
+    }, { replace: true });
     searchFlow.resetResults();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setActiveTab, setSearchParams, navigate, searchFlow.keyword, searchFlow.resetResults, javSubMode]);
@@ -183,9 +207,17 @@ export const MainSearchPage: React.FC = () => {
   const handleSubModeChange = (mode: JavSubMode) => {
     setJavSubMode(mode);
     programmaticUrlRef.current = true;
-    const params: Record<string, string> = { tab: 'jav', sub: mode };
-    if (searchFlow.keyword.trim()) params.q = searchFlow.keyword.trim();
-    setSearchParams(params, { replace: true });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'jav');
+      next.set('sub', mode);
+      if (searchFlow.keyword.trim()) next.set('q', searchFlow.keyword.trim());
+      else next.delete('q');
+      // 子模式切换后磁力排序等控件不适用，清掉遗留参数
+      next.delete('sort');
+      next.delete('filter');
+      return next;
+    }, { replace: true });
   };
 
   const handleExitResults = useCallback(() => {

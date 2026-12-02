@@ -205,6 +205,8 @@ export async function listPosts(
     postType?: string;
     tags?: string;
     search?: string;
+    /** 只取指定作者的帖子（作者主页） */
+    authorId?: string;
     sort: string;
     page: number;
     pageSize: number;
@@ -212,6 +214,11 @@ export async function listPosts(
 ): Promise<{ total: number; rows: CommunityPostRow[]; likedPostIds: string[]; favoritedPostIds: string[] }> {
   const whereClauses: string[] = ['p.status = ?'];
   const params: Array<string | number> = [opts.status];
+
+  if (opts.authorId) {
+    whereClauses.push('p.user_id = ?');
+    params.push(opts.authorId);
+  }
 
   // 类型白名单硬编码：非法值直接忽略，避免任意字符串进入查询
   if (opts.postType && ['jav', 'anime', 'movie', 'manga', 'novel', 'actress'].includes(opts.postType)) {
@@ -646,6 +653,23 @@ export async function getUserCommunityStats(
     favorites_received: Number(row?.favorites_received) || 0,
     comments_count: Number(row?.comments_count) || 0,
   };
+}
+
+/** 作者主页头部：用户名 + 活跃帖子数；用户不存在时返回 null */
+export async function getAuthorProfile(
+  db: D1Database,
+  userId: string
+): Promise<{ id: string; username: string; postCount: number } | null> {
+  const row = await db
+    .prepare(`SELECT id, username FROM users WHERE id = ?`)
+    .bind(userId)
+    .first<{ id: string; username: string }>();
+  if (!row) return null;
+  const count = await db
+    .prepare(`SELECT COUNT(*) AS total FROM community_posts WHERE user_id = ? AND status = 'active'`)
+    .bind(userId)
+    .first<{ total: number }>();
+  return { id: row.id, username: row.username, postCount: count?.total ?? 0 };
 }
 
 /** 查询用户最近的活跃帖子 */

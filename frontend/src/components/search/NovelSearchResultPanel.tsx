@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Heart, RefreshCw, Download, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FavoriteRef } from '@/types';
 import type { NovelItem } from '@/types/search';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
+import { sizeToBytes } from '@/utils/size';
 import { ShareToCommunityButton } from '@/components/community';
 import {
   MediaCard,
@@ -13,8 +14,15 @@ import {
   EmptyBlock,
   IconAction,
   ResultPanelShell,
+  GroupedFilterBar,
 } from '@/components/workbench';
 import type { ChipTone } from '@/components/workbench';
+import { useResultControls } from '@/hooks/useResultControls';
+
+const NOVEL_SORT_VALUES = ['default', 'year', 'size', 'title'] as const;
+type NovelSort = (typeof NOVEL_SORT_VALUES)[number];
+const NOVEL_FORMAT_VALUES = ['all', 'PDF', 'EPUB', 'MOBI', 'TXT', 'AZW3'] as const;
+type NovelFormatFilter = (typeof NOVEL_FORMAT_VALUES)[number];
 
 interface NovelEnrichedData {
   resultType: 'novel';
@@ -167,15 +175,57 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
   const { t } = useTranslation(['search']);
   const [localPage, setLocalPage] = useState(1);
   const PAGE_SIZE = 10;
-  const list = data.novels ?? [];
+  // 稳定引用，避免 useMemo 依赖在每次渲染都变化
+  const list = useMemo(() => data.novels ?? [], [data.novels]);
+  const { sort, filter: formatFilter, setSort, setFilter } = useResultControls<NovelSort, NovelFormatFilter>({
+    sortValues: NOVEL_SORT_VALUES,
+    defaultSort: 'default',
+    filterValues: NOVEL_FORMAT_VALUES,
+    defaultFilter: 'all',
+  });
 
   // 换关键词后重置本地分页，避免停留在上一批数据的页码
   useEffect(() => {
     setLocalPage(1);
   }, [data.keyword, data.page]);
 
-  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const paged = list.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
+  // 排序/筛选变化后回到第一页（不触发搜索，仅重排当前结果集）
+  useEffect(() => {
+    setLocalPage(1);
+  }, [sort, formatFilter]);
+
+  const formatCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    list.forEach((item) => {
+      const format = item.format?.toUpperCase();
+      if (format) counts[format] = (counts[format] || 0) + 1;
+    });
+    return counts;
+  }, [list]);
+
+  const processed = useMemo(() => {
+    const filtered = formatFilter === 'all'
+      ? list
+      : list.filter((item) => item.format?.toUpperCase() === formatFilter);
+    const sorted = [...filtered];
+    switch (sort) {
+      case 'year':
+        sorted.sort((a, b) => (parseInt(b.year || '0', 10) || 0) - (parseInt(a.year || '0', 10) || 0));
+        break;
+      case 'size':
+        sorted.sort((a, b) => sizeToBytes(b.size) - sizeToBytes(a.size));
+        break;
+      case 'title':
+        sorted.sort((a, b) => a.title.localeCompare(b.title));
+        break;
+      default:
+        break;
+    }
+    return sorted;
+  }, [list, sort, formatFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(processed.length / PAGE_SIZE));
+  const paged = processed.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
   const isFavorited = (id: string) => favorites.some((favorite) => favorite.url?.includes(id));
   const zxcsError = data.errors?.zxcs;
   const qishuError = data.errors?.qishu;
@@ -219,6 +269,31 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
       onLoadMore={onPageChange && data.hasMore ? () => onPageChange(data.page + 1) : undefined}
       loadMoreLabel={t('search:novel.loadMore')}
     >
+      <GroupedFilterBar
+        className="!px-0 !pb-3"
+        sortLabel={t('search:novel.sort')}
+        sortOptions={[
+          { value: 'default', label: t('search:novel.sortDefault') },
+          { value: 'year', label: t('search:novel.sortByYear') },
+          { value: 'size', label: t('search:novel.sortBySize') },
+          { value: 'title', label: t('search:novel.sortByTitle') },
+        ]}
+        sortValue={sort}
+        onSortChange={(value) => setSort(value as NovelSort)}
+        filterLabel={t('search:novel.formatFilter')}
+        filterOptions={[
+          { value: 'all', label: t('search:novel.all'), count: list.length },
+          ...NOVEL_FORMAT_VALUES
+            .filter((value) => value !== 'all' && formatCounts[value])
+            .map((value) => ({ value, label: value, count: formatCounts[value] })),
+        ]}
+        filterValue={formatFilter}
+        onFilterChange={(value) => setFilter(value as NovelFormatFilter)}
+      />
+
+      {processed.length === 0 ? (
+        <p className="py-6 text-center text-xs text-surface-500">{t('search:novel.empty')}</p>
+      ) : (
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {paged.map((item) => (
           <NovelItemCard
@@ -231,6 +306,7 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
           />
         ))}
       </div>
+      )}
     </ResultPanelShell>
   );
 };

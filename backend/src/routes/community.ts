@@ -26,6 +26,7 @@ import {
   listUserPosts,
   listFavoritePosts,
   listPosts,
+  getAuthorProfile,
   findPostWithUserById,
   incrementPostViewCount,
   recordPostViewIfNeeded,
@@ -411,6 +412,54 @@ communityRoutes.get('/posts/my-favorites', async (c) => {
   } catch (err) {
     console.error('Get my favorites error:', err);
     return c.json(error('SERVER_ERROR', '获取收藏失败'), 500);
+  }
+});
+
+/** 作者主页：只读作者信息与活跃帖子列表（不新增关注关系，避免污染实体关注体系） */
+communityRoutes.get('/author/:userId', async (c) => {
+  const user = c.get('user');
+  const authorId = c.req.param('userId');
+  const page = Math.max(1, parseInt(c.req.query('page') || '1'));
+  const pageSize = Math.min(50, Math.max(1, parseInt(c.req.query('pageSize') || '20')));
+
+  try {
+    const author = await getAuthorProfile(c.env.DB, authorId);
+    if (!author) {
+      return c.json(error('NOT_FOUND', '用户不存在'), 404);
+    }
+    const { total, rows, likedPostIds, favoritedPostIds } = await listPosts(c.env.DB, {
+      userId: user.userId,
+      status: 'active',
+      authorId,
+      sort: 'latest',
+      page,
+      pageSize,
+    });
+    const likedSet = new Set(likedPostIds);
+    const favoritedSet = new Set(favoritedPostIds);
+
+    const items = rows.map((p) => ({
+      id: p.id,
+      userId: p.user_id,
+      userName: p.userName,
+      postType: p.post_type,
+      title: p.title,
+      coverImage: p.cover_image,
+      caption: p.caption,
+      tags: typeof p.tags === 'string' ? JSON.parse(p.tags as string) : p.tags,
+      viewCount: p.view_count,
+      likeCount: p.like_count,
+      commentCount: p.comment_count,
+      favoriteCount: p.favorite_count,
+      createdAt: p.created_at,
+      isLiked: likedSet.has(p.id as string),
+      isFavorited: favoritedSet.has(p.id as string),
+    }));
+
+    return c.json(success({ author, items, total, page, pageSize }));
+  } catch (err) {
+    console.error('Get author profile error:', err);
+    return c.json(error('SERVER_ERROR', '获取作者主页失败'), 500);
   }
 });
 

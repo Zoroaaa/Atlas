@@ -159,6 +159,20 @@ export const communityApi = {
     return response.data;
   },
 
+  getAuthorPosts: async (
+    userId: string,
+    params?: { page?: number; pageSize?: number }
+  ): Promise<PostsResponse & { author: { id: string; username: string; postCount: number } }> => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', String(params?.page ?? 1));
+    queryParams.append('pageSize', String(params?.pageSize ?? 20));
+    const response = await apiClient.get<{
+      success: boolean;
+      data: PostsResponse & { author: { id: string; username: string; postCount: number } };
+    }>(`/community/author/${encodeURIComponent(userId)}?${queryParams.toString()}`);
+    return response.data;
+  },
+
   getMyFavorites: async (params?: { page?: number; pageSize?: number }): Promise<PostsResponse> => {
     const queryParams = new URLSearchParams();
     const page = params?.page ?? 1;

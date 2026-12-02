@@ -27,6 +27,7 @@
   },
   "common": {
     "appName": "Atlas",
+    "helpLink": "Help",
     "buttons": {
       "confirm": "Confirm",
       "cancel": "Cancel",
@@ -414,6 +415,7 @@
       "availabilityLoading": "Calculating...",
       "availabilityValue": "{{rate}}% ({{count}} checks)",
       "availabilityNone": "No check record",
+      "trendTitle": "Last 24h checks",
       "urlTemplate": "URL Template",
       "homepage": "Homepage",
       "notes": "My Notes",
@@ -1449,6 +1451,7 @@
         "data_records": "Incomplete records without source",
         "oauth_login_codes": "OAuth login codes",
         "cron_locks": "Cron locks",
+        "follow_release_marks": "Release reminder dedup marks",
         "email_queue": "Email queue",
         "email_log": "Email digest log",
         "system_errors": "System errors",
@@ -2753,6 +2756,13 @@
       "prevPage": "Previous",
       "nextPage": "Next"
     },
+    "authorProfile": {
+      "title": "Author profile",
+      "back": "Back to community",
+      "postsCount": "{{count}} posts",
+      "empty": "This author has no public posts yet",
+      "notFound": "User not found"
+    },
     "postCard": {
       "types": {
         "jav": "JAV Code",
@@ -2763,6 +2773,7 @@
         "actress": "Actress"
       },
       "anonymous": "Anonymous",
+      "viewAuthor": "View {{name}}'s profile",
       "like": "Like",
       "unlike": "Unlike",
       "favorite": "Favorite",
@@ -2796,6 +2807,14 @@
       "copyMagnetTitle": "Copy magnet link",
       "downloadTorrentTitle": "Download torrent file",
       "magnetName": "Magnet name",
+      "magnetSort": "Sort",
+      "magnetSortDefault": "Default",
+      "magnetSortBySize": "Size",
+      "magnetSortByDate": "Date",
+      "magnetSortByName": "Name",
+      "magnetFilterAll": "All",
+      "magnetFilterHd": "HD only",
+      "magnetFilterEmpty": "No magnets match this filter",
       "size": "Size",
       "shareDate": "Share date",
       "actions": "Actions",
@@ -2856,7 +2875,20 @@
       "empty": "No works found",
       "emptyHint": "No works are available for this category yet.",
       "openOnJavBus": "View all on JavBus",
-      "openTagWorks": "View works tagged {{name}}"
+      "openTagWorks": "View works tagged {{name}}",
+      "openPage": "Open as a page",
+      "backToDiscover": "Back",
+      "worksCount": "{{count}} works"
+    },
+    "rankingHistory": {
+      "title": "Recent rankings",
+      "loading": "Loading ranking trend...",
+      "listType": {
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "top250": "TOP250",
+        "yearly": "Yearly"
+      }
     },
     "rankings": {
       "title": "Recently Hot",
@@ -3448,6 +3480,35 @@
         "durationMin": "{{value}} min",
         "emptyTitle": "No favorites yet",
         "emptyDesc": "Click the favorite button while searching to add",
+        "groupAll": "All",
+        "groupUngrouped": "Ungrouped",
+        "groupFilterLabel": "Filter favorites by group",
+        "groupManage": "Manage groups",
+        "groupManageDesc": "Groups only organize favorites. Deleting a group keeps its favorites and moves them back to Ungrouped.",
+        "groupCreate": "New group",
+        "groupNamePlaceholder": "Group name",
+        "groupRename": "Rename",
+        "groupSave": "Save",
+        "groupDelete": "Delete group",
+        "groupMoveUp": "Move up",
+        "groupMoveDown": "Move down",
+        "groupEmptyList": "No groups yet. Create one to get started.",
+        "groupEmptyTitle": "No favorites in this group",
+        "groupEmptyDesc": "Pick this group on a favorite card to move it here",
+        "groupMoveTo": "Move to group",
+        "groupMoveSuccess": "Moved to group",
+        "groupMoveOutSuccess": "Moved back to Ungrouped",
+        "groupMoveFailed": "Failed to move favorite",
+        "groupActionFailed": "Operation failed, please try again later",
+        "groupCreateSuccess": "Group created",
+        "groupRenameSuccess": "Group renamed",
+        "groupDeleteConfirm": "Delete group \"{{name}}\"? Its favorites will move back to Ungrouped and will not be deleted.",
+        "groupDeleteSuccess": "Group deleted",
+        "batchMoveTo": "Move to group…",
+        "batchMoveSuccess": "Moved {{count}} favorites",
+        "batchMoveFailed": "Batch move failed",
+        "selectToMove": "Please select favorites to move",
+        "selectItem": "Select favorite: {{title}}",
         "importModalTitle": "Import Favorites",
         "importModalDesc": "Paste exported JSON data, or enter a JSON array",
         "prevPage": "Previous",
@@ -3553,7 +3614,17 @@
       "appearance": "Appearance Settings",
       "tabProfile": "Profile",
       "tabSecurity": "Security",
+      "tabData": "Data & privacy",
       "tabAppearance": "Appearance",
+      "dataPrivacy": "Data & privacy",
+      "dataPrivacyDesc": "Quick access to notifications, sources, and favorites, plus a personal data export.",
+      "entryNotifications": "Notification settings",
+      "entrySources": "My sources",
+      "entryFavorites": "My favorites",
+      "exportData": "Export my data",
+      "exportDataHint": "Export favorites, search history, follows, and my posts (JSON).",
+      "exportDataDone": "Personal data download started",
+      "exportDataFailed": "Export failed, please try again later",
       "email": "Email",
       "change": "Change",
       "saveChanges": "Save Changes",
@@ -3638,6 +3709,10 @@
       "all": "All",
       "quality": "Quality",
       "sort": "Sort",
+      "workSort": "Work order",
+      "sortDefault": "Default",
+      "sortByRating": "Rating",
+      "sortByRank": "Rank",
       "sortBySeeders": "Seeders",
       "sortByDate": "Date",
       "sortBySize": "Size",
@@ -3708,6 +3783,14 @@
       "mangadexError": "MangaDex request failed: {{error}}",
       "mangaupdatesError": "MangaUpdates request failed: {{error}}",
       "empty": "No matching manga found",
+      "sort": "Sort",
+      "sortDefault": "Default",
+      "sortByUpdated": "Last updated",
+      "sortByRating": "Rating",
+      "sortByChapters": "Chapters",
+      "sortByTitle": "Title",
+      "statusFilter": "Status",
+      "all": "All",
       "prevPage": "Previous",
       "nextPage": "Next",
       "loadMore": "Load more"
@@ -3734,6 +3817,9 @@
       "quality": "Quality",
       "all": "All",
       "sort": "Sort",
+      "workSort": "Work order",
+      "sortDefault": "Default",
+      "sortByRating": "Rating",
       "sortBySeeders": "Seeders",
       "sortByDate": "Date",
       "sortBySize": "Size",
@@ -3795,6 +3881,13 @@
       "zxcsError": "Zhixuan Books scrape failed: {{error}}",
       "qishuError": "Qishu scrape failed: {{error}}",
       "empty": "No matching ebooks found",
+      "sort": "Sort",
+      "sortDefault": "Default",
+      "sortByYear": "Year",
+      "sortBySize": "Size",
+      "sortByTitle": "Title",
+      "formatFilter": "Format",
+      "all": "All",
       "prevPage": "Previous",
       "nextPage": "Next",
       "loadMore": "Load more"
@@ -4061,6 +4154,10 @@
     "markAllRead": "Mark all read",
     "empty": "No notifications",
     "newWork": "{{name}} has {{count}} new release(s)",
+    "followUpdates": "{{entities}} followed titles have {{count}} new release(s)",
+    "releaseSingle": "{{name}} has {{count}} upcoming release(s)",
+    "releaseBatch": "{{entities}} followed titles have {{count}} upcoming release(s)",
+    "moreWorks": "…{{count}} more",
     "contentSubscription": "{{count}} new item(s) for “{{label}}”",
     "communityLike": "{{name}} liked your post",
     "communityComment": "{{name}} commented on your post",
@@ -4075,6 +4172,7 @@
       "title": "Notification details",
       "open": "View details",
       "works": "Works",
+      "releaseDays": "in {{days}} day(s)",
       "relatedPost": "Related post: {{title}}",
       "viewPost": "View post",
       "viewFollowFeed": "View follow feed",
@@ -4087,6 +4185,12 @@
       "tabPrefs": "Settings",
       "filterAll": "All",
       "filterUnread": "Unread",
+      "categoryAll": "All types",
+      "categoryFollow": "Follows",
+      "categoryCommunity": "Community",
+      "categoryFeedback": "Feedback",
+      "categorySite": "Announcements",
+      "categoryContent": "Subscriptions",
       "clearRead": "Clear read",
       "confirmClearRead": "Clear all read notifications?",
       "emptyUnread": "No unread notifications",
@@ -4124,8 +4228,8 @@
         "site": "Announcements",
         "content": "Keyword subscriptions"
       },
-      "typeNewWork": "New releases from actresses I follow",
-      "typeNewWorkDesc": "Notify me when an actress I follow gets a new title on JavBus",
+      "typeNewWork": "Follow updates",
+      "typeNewWorkDesc": "Notify me when a followed director, studio, publisher, series, tag, anime, or TV show gets a new release, or a followed title enters the 7 / 3 / 1-day release reminder. New releases and pre-orders are each merged into one notification per round.",
       "typeCommunityLike": "Likes on my posts",
       "typeCommunityLikeDesc": "Notify me when someone likes my community post",
       "typeCommunityComment": "Comments on my posts",
@@ -4140,11 +4244,21 @@
       "typeSiteAnnouncementDesc": "Notify me when an admin publishes an announcement",
       "typeContentSubscription": "New results for my keywords",
       "typeContentSubscriptionDesc": "Notify me when the library gets new works whose title, tags, or code match one of my keywords",
-      "muteHint": "To stop alerts for one actress, mute her in My Follows — it applies to both in-app and email.",
+      "muteHint": "To stop alerts for a followed title, mute it in My Follows — it applies to in-app, email, and push.",
       "emailManagedElsewhere": "Emails for this type are sent separately with the reply; this only controls in-app alerts.",
       "hideDetails": "Hide details in emails",
-      "hideDetailsDesc": "Emails will only show a count — no actress names or codes. Subjects are always neutral and emails never include cover images.",
+      "hideDetailsDesc": "Emails will only show a count — no followed title names or codes. Subjects are always neutral and emails never include cover images.",
       "digestHint": "Emails are batched: we check every 30 minutes and send the updates from that window as one email, at most 3 per day (extras roll into the next one). Every email has a one-click unsubscribe link.",
+      "digestFrequency": "Email digest frequency",
+      "digestFrequencyDesc": "Instant batches new updates as they arrive; Daily / Weekly limits delivery to at most one email per interval.",
+      "freq_instant": "Instant",
+      "freq_daily": "Daily",
+      "freq_weekly": "Weekly",
+      "quietHours": "Quiet hours",
+      "quietHoursDesc": "No emails or push notifications during this local time window; new updates are held until it ends.",
+      "quietHoursStart": "Quiet start",
+      "quietHoursEnd": "Quiet end",
+      "quietHoursTo": "to",
       "testEmail": "Send a test email",
       "testNeedsEmailOn": "Turn on email notifications above first",
       "testSent": "Test email sent — check your inbox (and spam folder)",
@@ -4159,7 +4273,9 @@
       "pushOff": "Push is not enabled on this device",
       "pushUnsupported": "This browser does not support push, or push is not enabled on this site.",
       "pushDenied": "Notification permission was denied. Allow it again in your browser's site settings.",
-      "pushHint": "On iOS, add this site to your Home Screen first. Disabling removes subscriptions from all devices.",
+      "pushGrantedUnsubscribed": "Notifications are allowed in this browser, but this device is not subscribed yet. Tap Enable to finish.",
+      "pushHint": "On iOS, add this site to your Home Screen first. Disabling only affects this device; turn it off separately on other computers.",
+      "pushLimitReached": "Device limit reached. Disable push on another device first.",
       "pushEnableFailed": "Failed to enable push, please try again",
       "pushDisableFailed": "Failed to disable push, please try again"
     }
@@ -4501,21 +4617,22 @@
         "summary": "Use categories and views to filter results, and sorting plus pagination to control the order.",
         "features": [
           "Category filter: the Search group in the sidebar is the first filter and re-runs the current keyword.",
+          "Unified sorting: anime and movie can sort works by rating and date (anime also by rank); manga by last updated, rating, chapters, or title; novels by year, size, or title.",
+          "Filtering: manga can filter by serialization status, novels by file format; JAV detail magnets can switch to HD only and sort by size, date, or name.",
           "Source view: anime and movie results switch between aggregated and by-source views.",
-          "Sorting: results use the aggregated order by default; community lists support “Latest / Hottest”.",
           "Pagination: use the bottom pagination or “Previous / Next” when there are many results.",
           "The Sources Catalog supports combined filters by major category, subcategory, site type, scope, and sort order."
         ],
         "steps": [
           "Confirm the category and keyword first.",
+          "Use the sort / filter bar above the results to change order or narrow the scope.",
           "Switch to source view when comparing different sources.",
-          "Adjust sorting and pagination to change the order.",
           "Click refresh in the title bar to fetch results again."
         ],
         "caveats": [
-          "Sort options vary by category; some only offer the default order.",
-          "Aggregated view merges the same work, while source view lists every source record.",
-          "Pagination may reset after changing filters.",
+          "Sort and filter are written to the URL and survive refresh or sharing.",
+          "Switching categories clears the previous category’s sort and filter so incompatible options are not reused.",
+          "Pagination returns to the first page after changing sort or filter.",
           "Refresh skips the 10-minute cache and re-queries every source; results may be fresher, or slower if a source is unstable."
         ]
       },
@@ -4544,11 +4661,13 @@
       },
       "history-favorites": {
         "title": "Search history and favorites",
-        "summary": "After signing in, the Account Center and home entries record search history and favorites, with bulk management and export.",
+        "summary": "After signing in, the Account Center and home entries record search history and favorites, with custom groups, bulk management, and export.",
         "features": [
           "Search history is grouped by today / yesterday / date, shows covers and basic information, and opens the local library detail card.",
           "Supports per-item selection, select-all by day, bulk delete, clearing history, and pagination.",
-          "Favorites support “Want to watch / Watched” status, pagination, deletion, and JSON export.",
+          "Favorites support custom groups: create, rename, reorder, and delete groups, filter by group, and view ungrouped favorites under “Ungrouped”.",
+          "Move favorites to a group one at a time or in bulk; deleting a group only removes the assignment, not the favorites.",
+          "Favorites support “Want to watch / Watched” status, title search, date or title sorting, pagination, deletion, and JSON export.",
           "Favorite items open the original source directly, or through the proxy when it is on.",
           "Every JAV work in the favorites panel can be shared to the community directly."
         ],
@@ -4556,11 +4675,13 @@
           "Run a search after signing in; history records automatically.",
           "Click an item in Dashboard → History or the overview to view details.",
           "Click the heart on a result or detail page to favorite a work.",
-          "On the Favorites page, switch status, export, or delete."
+          "On the Favorites page, use “Manage groups” to create or organize groups, then click a group chip to filter.",
+          "Pick a group at the bottom of a favorite card, or select several and use the bulk bar to move them."
         ],
         "caveats": [
           "History and favorites belong to your account and are deleted with it; each holds up to 1,000 entries.",
           "History is not recorded and favorites are unavailable when signed out.",
+          "Deleting a group keeps its favorites and moves them back to “Ungrouped”.",
           "Exported files contain work information, so store them carefully."
         ]
       },
@@ -4704,6 +4825,26 @@
           "Missing magnets do not mean the work does not exist; pull from the external source or search directly."
         ]
       },
+      "entity-page": {
+        "title": "Director / studio / series entity page",
+        "summary": "Clicking a director, studio, publisher, series, or tag in a work detail opens the same-entity works modal, and you can also open a standalone entity page.",
+        "features": [
+          "The entity page gathers works under the same director, studio, publisher, series, or tag in a browsable grid.",
+          "You can follow the entity; new works then appear in the follow feed and notifications.",
+          "The “View all on JavBus” external entry is preserved.",
+          "Clicking a work opens the local library detail, matching the search page’s detail behavior."
+        ],
+        "steps": [
+          "Click a director, studio, publisher, series, or tag in a work detail.",
+          "Click “Open as a page” in the modal header, or open the entity page link directly.",
+          "Browse works or follow the entity."
+        ],
+        "caveats": [
+          "Entity data comes from JavBus listings and depends on source availability; retry if loading fails.",
+          "Following an entity requires being signed in.",
+          "The entity path is part of the shareable link; the page reports an error if the path is invalid."
+        ]
+      },
       "play-online": {
         "title": "Online playback platforms",
         "summary": "“Play online” on the detail card lists six third-party platforms that build a search link from the code and open in a new tab.",
@@ -4756,6 +4897,7 @@
           "Favorite: save posts and find them under “My favorites”.",
           "Comment: type at the bottom of a post; Ctrl / Cmd + Enter sends quickly.",
           "Delete comments: remove your own comments after a confirmation.",
+          "Author profile: click the author name on a post card to see that author’s public posts.",
           "Share link: post details support copying a share link."
         ],
         "steps": [
@@ -4842,6 +4984,7 @@
           "New-release notifications open Follow Feed filtered to that author; community notifications with a post open the post; feedback updates open My Feedback; other notifications with a code open search; announcements open their details in the inbox.",
           "The page has two tabs, Inbox and Notification settings, with no separate community notification entry.",
           "The inbox supports unread-only, pagination, deleting single items, and clearing read items.",
+          "The inbox can filter by All types / Follows / Community / Feedback / Announcements / Subscriptions; filtering runs on the server and does not conflict with unread or pagination.",
           "Site announcements are merged with personal notifications rather than copied into the inbox.",
           "Feedback replies and status changes create in-app notifications; the email reply is still sent separately when an admin opts in."
         ],
@@ -4880,24 +5023,29 @@
       },
       "email-preferences": {
         "title": "Email preferences and privacy",
-        "summary": "Each notification type controls in-app and email channels separately, and you can hide sensitive details from emails.",
+        "summary": "Each notification type controls in-app, email, and browser push channels separately, and you can hide sensitive details from emails.",
         "features": [
-          "Types: new releases for follows, likes / comments / favorites on your posts, report results, and site announcements.",
-          "Channel switches: every type has an in-app and an email switch that work independently.",
-          "Hide email details: emails show only counts, without actress names or codes, and keep a neutral subject.",
+          "Types: new releases and release reminders for follows, likes / comments / favorites on your posts, report results, site announcements, and keyword subscriptions.",
+          "Follow updates: actresses, directors, studios, publishers, series, tags, anime, and TV shows share one type. Checks run every 30 minutes; new releases are merged into one notification and pre-orders into another.",
+          "Channel switches: every type has in-app, email, and push switches that work independently.",
+          "Hide email details: emails show only counts, without followed title names or codes, and keep a neutral subject.",
           "Digest sending: new activity is merged every 30 minutes, up to 3 emails per day, with the rest deferred.",
+          "Digest frequency: choose instant, daily, or weekly to cap delivery to one email per interval.",
+          "Quiet hours: set a local time window; emails and push are held until it ends.",
           "Test email: after verification you can send one to confirm delivery."
         ],
         "steps": [
           "Go to Dashboard → Notifications → Notification settings.",
           "Verify your email first.",
           "Turn in-app and email on or off per type.",
+          "Adjust the email digest frequency and quiet hours as needed.",
           "Enable “Hide email details” or send a test email as needed."
         ],
         "caveats": [
           "If email does not arrive, check spam, the verification status, and the matching switch.",
           "Hiding details affects only the email body, not in-app notifications.",
-          "Digest sending delays some alerts; this is expected."
+          "Digest sending, digest frequency, and quiet hours all delay some alerts; this is expected.",
+          "Quiet hours use your browser timezone; make sure devices share the same timezone."
         ]
       },
       "content-subscriptions": {
@@ -5006,23 +5154,27 @@
       },
       "settings": {
         "title": "Settings and appearance",
-        "summary": "Settings has three tabs: Profile, Security, and Appearance. Changes take effect immediately.",
+        "summary": "Settings has four tabs: Profile, Security, Data & privacy, and Appearance. Changes take effect immediately.",
         "features": [
           "Profile: view and change the username (3–20 characters); “Change” next to the email swaps the address.",
           "Security: change the password (6–100 characters) and use the danger zone to delete the account.",
+          "Data & privacy: a dedicated tab with quick access to notifications, sources, and favorites, plus a personal data export.",
           "Appearance: theme (light, dark, or system) and language (简体中文, 繁體中文, English).",
-          "Theme and language share the same settings as the top-bar entries, so both stay in sync."
+          "Theme and language share the same settings as the top-bar entries, so both stay in sync.",
+          "The export downloads favorites, search history, follows, and your posts as JSON."
         ],
         "steps": [
           "Open settings from the avatar menu or the mobile Me page.",
           "Change the username in Profile, or click “Change” next to the email (requires the current password and a code sent to the new address).",
           "Change the password under Security; you must sign in again afterwards.",
-          "Pick a theme and language under Appearance."
+          "Pick a theme and language under Appearance.",
+          "To back up data, click “Export my data” under Data & privacy."
         ],
         "caveats": [
           "Usernames and emails are checked for availability and format first; conflicts are reported on the matching field.",
           "Changing the password invalidates the current session.",
-          "Deleting the account cannot be undone; back up favorites you want to keep."
+          "Deleting the account cannot be undone; back up favorites you want to keep.",
+          "A failed export produces no file; try again later."
         ]
       },
       "register-login": {

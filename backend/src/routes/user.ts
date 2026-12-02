@@ -20,6 +20,7 @@ import {
 import { bumpUserSourceRevision, findVisibleSourceById } from '@/repositories/search-source-repository';
 import { existsUsernameExcluding, updateUserSettings, updateUsername } from '@/repositories/user-repository';
 import {
+  batchDeleteFavorites,
   countFavorites,
   deleteFavorite,
   findFavoriteById,
@@ -32,6 +33,19 @@ import {
   trimFavoritesToLimit,
   updateFavoriteStatus,
 } from '@/repositories/favorite-repository';
+import {
+  assignFavoriteGroup,
+  batchAssignFavorites,
+  countFavoriteGroups,
+  countGroupedFavorites,
+  createFavoriteGroup,
+  deleteFavoriteGroup,
+  findFavoriteGroupById,
+  findFavoriteGroupByName,
+  listFavoriteGroups,
+  renameFavoriteGroup,
+  reorderFavoriteGroups,
+} from '@/repositories/favorite-group-repository';
 import {
   batchDeleteHistory,
   clearSearchHistory,
@@ -121,6 +135,7 @@ const mapFavorite = (f: UserFavorite) => ({
   publisher: f.publisher,
   magnetLink: f.magnet_link,
   status: f.status,
+  groupId: f.group_id ?? null,
   createdAt: f.created_at,
 });
 
@@ -172,10 +187,15 @@ userRoutes.get('/favorites', async (c) => {
       const page = Math.max(1, parseInt(pageParam!, 10) || 1);
       const pageSize = Math.min(50, Math.max(1, parseInt(c.req.query('pageSize') || '10', 10) || 10));
 
-      // 可选：标题搜索 + 排序（控制台收藏页使用）
+      // 可选：标题搜索 + 排序 + 分组筛选（控制台收藏页使用）
       const q = (c.req.query('q') || '').trim();
       const sortKey = c.req.query('sort') === 'title' ? 'title' : 'created_at';
       const sortDir = c.req.query('order') === 'asc' ? 'ASC' : 'DESC';
+      // groupId: all=全部、ungrouped=未分组、其余按分组 id；超长值直接回落 all，避免无效查询
+      const rawGroupId = (c.req.query('groupId') || 'all').trim();
+      const groupId = rawGroupId === 'ungrouped' || (rawGroupId !== 'all' && rawGroupId.length > 0 && rawGroupId.length <= 64)
+        ? rawGroupId
+        : 'all';
 
       const { rows, total } = await listFavoritesPaged(c.env.DB, user.userId, {
         q,
@@ -183,6 +203,7 @@ userRoutes.get('/favorites', async (c) => {
         sortDir,
         limit: pageSize,
         offset: (page - 1) * pageSize,
+        groupId,
       });
 
       return c.json(success({
@@ -220,10 +241,16 @@ userRoutes.post('/favorites', validateBody(schemas.user.addFavorite), async (c) 
   try {
     const body = c.get('validatedBody') as z.infer<typeof schemas.user.addFavorite>;
     const { title, subtitle, url, icon, keyword, code, cover, actors, duration, tags, releaseDate, publisher, magnetLink, status } = body;
+    const groupId = body.groupId?.trim() || null;
 
     // 女优收藏已并入"关注女优"，不再接受新的女优收藏（兼容仍缓存着旧前端的客户端）
     if (typeof code === 'string' && code.startsWith('actress:')) {
       return c.json(error('USE_FOLLOW', '女优收藏已改为关注，请使用"关注"'), 400);
+    }
+
+    // 先校验分组归属再写收藏，避免收藏已入库却挂在无效分组上
+    if (groupId && !(await findFavoriteGroupById(c.env.DB, user.userId, groupId))) {
+      return c.json(error('NOT_FOUND', '分组不存在'), 404);
     }
 
     const existing = await findFavoriteByUrl(c.env.DB, user.userId, url);
@@ -265,6 +292,11 @@ userRoutes.post('/favorites', validateBody(schemas.user.addFavorite), async (c) 
 
     await logUserAction(c.env, user.userId, 'add_favorite', { title, url }, c);
 
+    // 新收藏直接落在指定分组；归属表与收藏分开写，失败不回滚收藏本身
+    if (groupId) {
+      await assignFavoriteGroup(c.env.DB, user.userId, favoriteId, groupId, now);
+    }
+
     // 并发插入可能突破上限，插入后兜底裁剪到最近的 N 条
     await trimFavoritesToLimit(c.env.DB, user.userId, maxFavorites);
 
@@ -285,6 +317,7 @@ userRoutes.post('/favorites', validateBody(schemas.user.addFavorite), async (c) 
       publisher: publisher || null,
       magnetLink: magnetLink || null,
       status: status || 'want',
+      groupId,
       createdAt: now,
     }, '收藏成功'));
   } catch (err) {
@@ -339,6 +372,191 @@ userRoutes.patch('/favorites/:id/status', validateBody(schemas.user.updateFavori
   } catch (err) {
     console.error('Update favorite status error:', err);
     return c.json(error('SERVER_ERROR', '更新状态失败'), 500);
+  }
+});
+
+// ── 收藏分组 ─────────────────────────────
+
+// 分组列表附带当前用户的总收藏数与未分组数，前端据此渲染「全部 / 未分组 / 各分组」计数
+userRoutes.get('/favorite-groups', async (c) => {
+  const user = c.get('user');
+
+  try {
+    const [groups, total, grouped] = await Promise.all([
+      listFavoriteGroups(c.env.DB, user.userId),
+      countFavorites(c.env.DB, user.userId),
+      countGroupedFavorites(c.env.DB, user.userId),
+    ]);
+
+    return c.json(success({
+      groups: groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        sortOrder: g.sort_order,
+        favoriteCount: g.favorite_count ?? 0,
+        createdAt: g.created_at,
+      })),
+      total,
+      ungroupedCount: Math.max(0, total - grouped),
+    }));
+  } catch (err) {
+    console.error('Get favorite groups error:', err);
+    return c.json(error('SERVER_ERROR', '获取收藏分组失败'), 500);
+  }
+});
+
+userRoutes.post('/favorite-groups', validateBody(schemas.user.createFavoriteGroup), async (c) => {
+  const user = c.get('user');
+
+  const rl = await checkRateLimitD1(c.env.DB, `favorite-group:${user.userId}`, 60_000, 20);
+  if (!rl.allowed) {
+    return c.json(error('RATE_LIMITED', '操作过于频繁，请稍后再试'), 429);
+  }
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.createFavoriteGroup>;
+    const name = body.name.trim();
+
+    // 预检查重名，避免撞唯一索引后返回 500
+    if (await findFavoriteGroupByName(c.env.DB, user.userId, name)) {
+      return c.json(error('DUPLICATE_ERROR', '分组名称已存在'), 409);
+    }
+
+    const count = await countFavoriteGroups(c.env.DB, user.userId);
+    if (count >= R.FAVORITE_GROUPS.MAX_COUNT) {
+      return c.json(error('VALIDATION_ERROR', `最多只能创建${R.FAVORITE_GROUPS.MAX_COUNT}个收藏分组`), 400);
+    }
+
+    const id = generateId();
+    const now = Date.now();
+    await createFavoriteGroup(c.env.DB, { id, userId: user.userId, name, now });
+    await logUserAction(c.env, user.userId, 'create_favorite_group', { groupId: id, name }, c);
+
+    return c.json(success({ id, name, sortOrder: count }, '分组已创建'));
+  } catch (err) {
+    console.error('Create favorite group error:', err);
+    return c.json(error('SERVER_ERROR', '创建分组失败'), 500);
+  }
+});
+
+userRoutes.patch('/favorite-groups/:id', validateBody(schemas.user.renameFavoriteGroup), async (c) => {
+  const user = c.get('user');
+  const groupId = c.req.param('id');
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.renameFavoriteGroup>;
+    const name = body.name.trim();
+
+    if (!(await findFavoriteGroupById(c.env.DB, user.userId, groupId))) {
+      return c.json(error('NOT_FOUND', '分组不存在'), 404);
+    }
+    if (await findFavoriteGroupByName(c.env.DB, user.userId, name, groupId)) {
+      return c.json(error('DUPLICATE_ERROR', '分组名称已存在'), 409);
+    }
+
+    await renameFavoriteGroup(c.env.DB, user.userId, groupId, name, Date.now());
+    await logUserAction(c.env, user.userId, 'rename_favorite_group', { groupId, name }, c);
+
+    return c.json(success({ id: groupId, name }, '分组已重命名'));
+  } catch (err) {
+    console.error('Rename favorite group error:', err);
+    return c.json(error('SERVER_ERROR', '重命名分组失败'), 500);
+  }
+});
+
+// 批量重排：ids 按用户期望的展示顺序传入，服务端按下标重写 sort_order
+userRoutes.put('/favorite-groups/order', validateBody(schemas.user.reorderFavoriteGroups), async (c) => {
+  const user = c.get('user');
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.reorderFavoriteGroups>;
+    await reorderFavoriteGroups(c.env.DB, user.userId, body.ids, Date.now());
+    return c.json(success(null, '分组顺序已更新'));
+  } catch (err) {
+    console.error('Reorder favorite groups error:', err);
+    return c.json(error('SERVER_ERROR', '更新分组顺序失败'), 500);
+  }
+});
+
+// 删除分组：组内收藏回到未分组（仓储先清归属再删分组）
+userRoutes.delete('/favorite-groups/:id', async (c) => {
+  const user = c.get('user');
+  const groupId = c.req.param('id');
+
+  try {
+    const changes = await deleteFavoriteGroup(c.env.DB, user.userId, groupId);
+    if (changes === 0) {
+      return c.json(error('NOT_FOUND', '分组不存在'), 404);
+    }
+
+    await logUserAction(c.env, user.userId, 'delete_favorite_group', { groupId }, c);
+    return c.json(success(null, '分组已删除，组内收藏已回到未分组'));
+  } catch (err) {
+    console.error('Delete favorite group error:', err);
+    return c.json(error('SERVER_ERROR', '删除分组失败'), 500);
+  }
+});
+
+// 单条收藏归组；groupId=null 表示移回未分组
+userRoutes.patch('/favorites/:id/group', validateBody(schemas.user.moveFavoriteGroup), async (c) => {
+  const user = c.get('user');
+  const favoriteId = c.req.param('id');
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.moveFavoriteGroup>;
+    const { groupId } = body;
+
+    if (!(await findFavoriteById(c.env.DB, favoriteId, user.userId))) {
+      return c.json(error('NOT_FOUND', '收藏不存在'), 404);
+    }
+    if (groupId && !(await findFavoriteGroupById(c.env.DB, user.userId, groupId))) {
+      return c.json(error('NOT_FOUND', '分组不存在'), 404);
+    }
+
+    await assignFavoriteGroup(c.env.DB, user.userId, favoriteId, groupId, Date.now());
+    await logUserAction(c.env, user.userId, 'move_favorite_group', { favoriteId, groupId }, c);
+
+    return c.json(success({ id: favoriteId, groupId }, groupId ? '已移动到分组' : '已移出分组'));
+  } catch (err) {
+    console.error('Move favorite group error:', err);
+    return c.json(error('SERVER_ERROR', '移动收藏失败'), 500);
+  }
+});
+
+// 批量归组：只影响当前用户名下的收藏，越权 id 会被 INSERT ... SELECT 的 user_id 条件过滤
+userRoutes.post('/favorites/batch-move', validateBody(schemas.user.batchMoveFavorites), async (c) => {
+  const user = c.get('user');
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.batchMoveFavorites>;
+    const { ids, groupId } = body;
+
+    if (groupId && !(await findFavoriteGroupById(c.env.DB, user.userId, groupId))) {
+      return c.json(error('NOT_FOUND', '分组不存在'), 404);
+    }
+
+    await batchAssignFavorites(c.env.DB, user.userId, ids, groupId, Date.now());
+    await logUserAction(c.env, user.userId, 'batch_move_favorite_group', { count: ids.length, groupId }, c);
+
+    return c.json(success({ movedCount: ids.length }, groupId ? '已移动到分组' : '已移出分组'));
+  } catch (err) {
+    console.error('Batch move favorites error:', err);
+    return c.json(error('SERVER_ERROR', '批量移动失败'), 500);
+  }
+});
+
+userRoutes.post('/favorites/batch-delete', validateBody(schemas.user.batchDeleteFavorites), async (c) => {
+  const user = c.get('user');
+
+  try {
+    const body = c.get('validatedBody') as z.infer<typeof schemas.user.batchDeleteFavorites>;
+    const changes = await batchDeleteFavorites(c.env.DB, user.userId, body.ids);
+    await logUserAction(c.env, user.userId, 'batch_delete_favorites', { count: changes }, c);
+
+    return c.json(success({ deletedCount: changes }, `已删除 ${changes} 个收藏`));
+  } catch (err) {
+    console.error('Batch delete favorites error:', err);
+    return c.json(error('SERVER_ERROR', '批量删除失败'), 500);
   }
 });
 

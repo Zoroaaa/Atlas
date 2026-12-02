@@ -34,6 +34,40 @@ export const addFavoriteSchema = z.object({
   publisher: z.string().max(500).optional().nullable(),
   magnetLink: z.string().max(2000).optional().nullable(),
   status: z.string().max(50).optional(),
+  groupId: z.string().max(64).optional().nullable(),
+});
+
+// ── 收藏分组 ─────────────────────────────
+// 分组名统一 trim 后校验，避免纯空格分组名进入数据库
+export const createFavoriteGroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, '分组名称不能为空')
+    .max(R.FAVORITE_GROUPS.NAME_MAX_LENGTH, `分组名称最多${R.FAVORITE_GROUPS.NAME_MAX_LENGTH}个字符`),
+});
+
+export const renameFavoriteGroupSchema = createFavoriteGroupSchema;
+
+export const reorderFavoriteGroupsSchema = z.object({
+  ids: z
+    .array(z.string().min(1))
+    .min(1, '请提供分组排序')
+    .max(R.FAVORITE_GROUPS.MAX_COUNT, `一次最多调整${R.FAVORITE_GROUPS.MAX_COUNT}个分组`),
+});
+
+/** groupId 为 null 表示移回「未分组」 */
+export const moveFavoriteGroupSchema = z.object({
+  groupId: z.string().min(1, '分组ID不能为空').max(64).nullable(),
+});
+
+export const batchFavoriteIdsSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, '请提供要操作的收藏ID').max(100, '一次最多操作100条收藏'),
+});
+
+export const batchMoveFavoritesSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, '请提供要移动的收藏ID').max(100, '一次最多移动100条收藏'),
+  groupId: z.string().min(1, '分组ID不能为空').max(64).nullable(),
 });
 
 export const updateSearchHistorySchema = z.object({
@@ -71,4 +105,10 @@ export type AddFavoriteRequest = z.infer<typeof addFavoriteSchema>;
 export type UpdateSearchHistoryRequest = z.infer<typeof updateSearchHistorySchema>;
 export type BatchDeleteSearchHistoryRequest = z.infer<typeof batchDeleteSearchHistorySchema>;
 export type UpdateFavoriteStatusRequest = z.infer<typeof updateFavoriteStatusSchema>;
+export type CreateFavoriteGroupRequest = z.infer<typeof createFavoriteGroupSchema>;
+export type RenameFavoriteGroupRequest = z.infer<typeof renameFavoriteGroupSchema>;
+export type ReorderFavoriteGroupsRequest = z.infer<typeof reorderFavoriteGroupsSchema>;
+export type MoveFavoriteGroupRequest = z.infer<typeof moveFavoriteGroupSchema>;
+export type BatchFavoriteIdsRequest = z.infer<typeof batchFavoriteIdsSchema>;
+export type BatchMoveFavoritesRequest = z.infer<typeof batchMoveFavoritesSchema>;
 export type UpdateUserSourceConfigRequest = z.infer<typeof updateSourceConfigSchema>;

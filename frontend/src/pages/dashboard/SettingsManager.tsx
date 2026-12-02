@@ -18,11 +18,16 @@ import {
   AlertTriangle,
   Trash2,
   Settings,
+  Bell,
+  Database,
+  Download,
+  Heart,
 } from 'lucide-react';
 import { Card, Button, Input, Tabs, Modal } from '@/components/ui';
 import { useAuthStore, useThemeStore, useLanguageStore } from '@/stores';
 import { userApi, authApi } from '@/services/api';
 import { useNotification } from '@/hooks';
+import { exportPersonalData } from '@/utils/exportPersonalData';
 import { useValidationRules } from '@/contexts';
 import { useTranslation } from 'react-i18next';
 import i18next from '@/i18n';
@@ -39,6 +44,20 @@ export const SettingsManager: React.FC = () => {
   const validationRules = useValidationRules();
   const [activeTab, setActiveTab] = useState('profile');
   const [isLoading, setIsLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      await exportPersonalData();
+      notification.success(t('dashboard:settings.exportDataDone'));
+    } catch (err) {
+      console.error('export personal data failed:', err);
+      notification.error(t('dashboard:settings.exportDataFailed'));
+    } finally {
+      setExporting(false);
+    }
+  };
   
   const [profileForm, setProfileForm] = useState({
     username: user?.username || '',
@@ -695,11 +714,66 @@ export const SettingsManager: React.FC = () => {
         tabs={[
           { id: 'profile', label: t('dashboard:settings.tabProfile'), icon: <User className="w-4 h-4" /> },
           { id: 'security', label: t('dashboard:settings.tabSecurity'), icon: <Shield className="w-4 h-4" /> },
+          { id: 'data', label: t('dashboard:settings.tabData'), icon: <Database className="w-4 h-4" /> },
           { id: 'appearance', label: t('dashboard:settings.tabAppearance'), icon: <Palette className="w-4 h-4" /> },
         ]}
         activeTab={activeTab}
         onChange={setActiveTab}
       />
+
+      {activeTab === 'data' && (
+        <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 shrink-0 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
+              <Database className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-lg font-semibold text-surface-900 dark:text-surface-100">
+                {t('dashboard:settings.dataPrivacy')}
+              </h3>
+              <p className="mt-0.5 text-xs text-surface-500">{t('dashboard:settings.dataPrivacyDesc')}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/dashboard/notifications')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-100 px-2.5 text-xs font-medium text-surface-600 transition-colors hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  {t('dashboard:settings.entryNotifications')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/dashboard/sources')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-100 px-2.5 text-xs font-medium text-surface-600 transition-colors hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  {t('dashboard:settings.entrySources')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/dashboard/favorites')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-100 px-2.5 text-xs font-medium text-surface-600 transition-colors hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+                >
+                  <Heart className="h-3.5 w-3.5" />
+                  {t('dashboard:settings.entryFavorites')}
+                </button>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Download className="w-4 h-4" />}
+                  isLoading={exporting}
+                  onClick={handleExportData}
+                >
+                  {t('dashboard:settings.exportData')}
+                </Button>
+                <span className="text-xs text-surface-500">{t('dashboard:settings.exportDataHint')}</span>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {activeTab === 'profile' && (
         <Card className="p-6 border-surface-200/50 dark:border-surface-700/50 shadow-lg">

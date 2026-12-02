@@ -22,23 +22,27 @@ import {
   EyeOff,
   Building2,
   User,
+  FolderInput,
 } from 'lucide-react';
 import { Card, Button, Input, Badge, Modal, Loading, EmptyState } from '@/components/ui';
 import { getBackendBaseUrl } from '@/constants';
 import { ProxyImage } from '@/components/ui';
 import { useToast } from '@/hooks/useNotification';
-import { useFavoritesPage, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, useSearchHistoryPage, useSearchHistoryStats, useClearSearchHistory, useDeleteSearchHistoryItem, useBatchDeleteSearchHistory } from '@/hooks';
+import { useFavoritesPage, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, useFavoriteGroups, useCreateFavoriteGroup, useRenameFavoriteGroup, useReorderFavoriteGroups, useDeleteFavoriteGroup, useMoveFavoriteToGroup, useBatchMoveFavorites, useBatchDeleteFavorites, useSearchHistoryPage, useSearchHistoryStats, useClearSearchHistory, useDeleteSearchHistoryItem, useBatchDeleteSearchHistory } from '@/hooks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Pagination } from '@/components/workbench';
 import { userApi } from '@/services/api';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { SearchHistoryItem } from '@/types';
+import type { FavoriteGroup } from '@/types';
 import { LibraryDetailModal } from '@/components/search';
 import type { LibraryDetailTarget } from '@/components/search';
 import type { LibraryRecordType } from '@/services/api/library';
 import { TAB_IDS } from '@/types/source';
 import type { SearchTabType } from '@/types/source';
+import { FavoriteGroupBar } from './FavoriteGroupBar';
+import { FavoriteGroupManagerModal } from './FavoriteGroupManagerModal';
 
 const DASHBOARD_PAGE_SIZE = 20;
 
@@ -56,7 +60,7 @@ const getProxyImageUrl = (url: string): string => {
   return `${baseUrl}/api/jav/proxy-image?url=${encodeURIComponent(url)}`;
 };
 
-/** 收藏管理：服务端分页 + 批量删除 + JSON 导入导出。 */
+/** 收藏管理：分组筛选 + 服务端分页 + 批量操作 + JSON 导入导出。 */
 export const FavoritesManager: React.FC = () => {
   const toast = useToast();
   const { t } = useTranslation(['dashboard']);
@@ -70,25 +74,50 @@ export const FavoritesManager: React.FC = () => {
   const addFavoriteMutation = useAddFavorite();
   const removeFavoriteMutation = useRemoveFavorite();
   const updateStatusMutation = useUpdateFavoriteStatus();
+  const batchDeleteMutation = useBatchDeleteFavorites();
+  const batchMoveMutation = useBatchMoveFavorites();
+  const moveToOneMutation = useMoveFavoriteToGroup();
+  const createGroupMutation = useCreateFavoriteGroup();
+  const renameGroupMutation = useRenameFavoriteGroup();
+  const reorderGroupsMutation = useReorderFavoriteGroups();
+  const deleteGroupMutation = useDeleteFavoriteGroup();
+
+  const { data: groupsData } = useFavoriteGroups();
+  const groupList = groupsData?.groups;
+  const groups = groupList ?? [];
+  const favoritesTotalAll = groupsData?.total ?? 0;
+  const ungroupedCount = groupsData?.ungroupedCount ?? 0;
+
+  const [activeGroup, setActiveGroup] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'title'>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
   const debouncedQuery = useDebouncedValue(searchQuery.trim(), 300);
 
-  // 搜索/排序都在服务端完成，每次只取一页
+  // 搜索/排序/分组都在服务端完成，每次只取一页
   const { data: pageData, isLoading } = useFavoritesPage(page, DASHBOARD_PAGE_SIZE, {
     q: debouncedQuery || undefined,
     sort: sortBy,
     order: sortOrder,
+    groupId: activeGroup === 'all' ? undefined : activeGroup,
   });
   const favorites = pageData?.favorites ?? [];
   const total = pageData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / DASHBOARD_PAGE_SIZE));
 
-  useEffect(() => { setPage(1); }, [debouncedQuery, sortBy, sortOrder]);
+  // 切换筛选/排序时回到第一页并清空跨页选择，避免批量操作误伤已隐藏的条目
+  useEffect(() => { setPage(1); setSelectedItems(new Set()); }, [debouncedQuery, sortBy, sortOrder, activeGroup]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
+  // 当前分组被删除后回到「全部」，避免停留在没有来源的空视图
+  useEffect(() => {
+    if (!groupList || groupList.length === 0) return;
+    if (activeGroup !== 'all' && activeGroup !== 'ungrouped' && !groupList.some((g) => g.id === activeGroup)) {
+      setActiveGroup('all');
+    }
+  }, [groupList, activeGroup]);
 
   const [importModal, setImportModal] = useState(false);
   const [importData, setImportData] = useState('');
@@ -121,15 +150,106 @@ export const FavoritesManager: React.FC = () => {
       toast.warning(t('dashboard:favoritesHistory.favorites.selectToDelete'));
       return;
     }
-    
+
     if (!confirm(t('dashboard:favoritesHistory.favorites.batchDeleteConfirm', { count: selectedItems.size }))) return;
-    
+
     try {
-      await Promise.all(Array.from(selectedItems).map(id => removeFavoriteMutation.mutateAsync(id)));
+      const result = await batchDeleteMutation.mutateAsync(Array.from(selectedItems));
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.batchDeleteFailedTitle'));
+        return;
+      }
       setSelectedItems(new Set());
       toast.success(t('dashboard:favoritesHistory.favorites.batchDeleteSuccess'));
     } catch (_error) {
       toast.error(t('dashboard:favoritesHistory.favorites.batchDeleteFailedTitle'), t('dashboard:favoritesHistory.favorites.batchDeleteFailedDesc'));
+    }
+  };
+
+  const handleBatchMove = async (value: string) => {
+    if (selectedItems.size === 0) {
+      toast.warning(t('dashboard:favoritesHistory.favorites.selectToMove'));
+      return;
+    }
+    const groupId = value === '__ungrouped__' ? null : value;
+    try {
+      const result = await batchMoveMutation.mutateAsync({ ids: Array.from(selectedItems), groupId });
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.batchMoveFailed'));
+        return;
+      }
+      setSelectedItems(new Set());
+      toast.success(t('dashboard:favoritesHistory.favorites.batchMoveSuccess', { count: selectedItems.size }));
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.batchMoveFailed'));
+    }
+  };
+
+  const handleMoveFavorite = async (id: string, groupId: string | null) => {
+    try {
+      const result = await moveToOneMutation.mutateAsync({ id, groupId });
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.groupMoveFailed'));
+        return;
+      }
+      toast.success(groupId
+        ? t('dashboard:favoritesHistory.favorites.groupMoveSuccess')
+        : t('dashboard:favoritesHistory.favorites.groupMoveOutSuccess'));
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.groupMoveFailed'));
+    }
+  };
+
+  const handleCreateGroup = async (name: string): Promise<boolean> => {
+    try {
+      const result = await createGroupMutation.mutateAsync(name);
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+        return false;
+      }
+      toast.success(t('dashboard:favoritesHistory.favorites.groupCreateSuccess'));
+      return true;
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+      return false;
+    }
+  };
+
+  const handleRenameGroup = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const result = await renameGroupMutation.mutateAsync({ id, name });
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+        return false;
+      }
+      toast.success(t('dashboard:favoritesHistory.favorites.groupRenameSuccess'));
+      return true;
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+      return false;
+    }
+  };
+
+  const handleDeleteGroup = async (group: FavoriteGroup) => {
+    if (!confirm(t('dashboard:favoritesHistory.favorites.groupDeleteConfirm', { name: group.name }))) return;
+    try {
+      const result = await deleteGroupMutation.mutateAsync(group.id);
+      if (!result.success) {
+        toast.error(result.message || t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+        return;
+      }
+      if (activeGroup === group.id) setActiveGroup('all');
+      toast.success(t('dashboard:favoritesHistory.favorites.groupDeleteSuccess'));
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.groupActionFailed'));
+    }
+  };
+
+  const handleReorderGroups = async (ids: string[]) => {
+    try {
+      await reorderGroupsMutation.mutateAsync(ids);
+    } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.groupActionFailed'));
     }
   };
 
@@ -205,7 +325,7 @@ export const FavoritesManager: React.FC = () => {
               {t('dashboard:favoritesHistory.favorites.title')}
             </h2>
             <p className="text-surface-500 dark:text-surface-400">
-              {t('dashboard:favoritesHistory.favorites.total', { count: total })}
+              {t('dashboard:favoritesHistory.favorites.total', { count: groupsData ? favoritesTotalAll : total })}
             </p>
           </div>
         </div>
@@ -221,12 +341,29 @@ export const FavoritesManager: React.FC = () => {
             variant="outline"
             leftIcon={<Download className="w-4 h-4" />}
             onClick={handleExport}
-            disabled={total === 0}
+            disabled={favoritesTotalAll === 0}
           >
             {t('dashboard:favoritesHistory.favorites.export')}
           </Button>
         </div>
       </div>
+
+      <FavoriteGroupBar
+        groups={groups}
+        total={groupsData ? favoritesTotalAll : total}
+        ungroupedCount={ungroupedCount}
+        activeGroup={activeGroup}
+        labels={{
+          all: t('dashboard:favoritesHistory.favorites.groupAll'),
+          ungrouped: t('dashboard:favoritesHistory.favorites.groupUngrouped'),
+          manage: t('dashboard:favoritesHistory.favorites.groupManage'),
+          create: t('dashboard:favoritesHistory.favorites.groupCreate'),
+          ariaLabel: t('dashboard:favoritesHistory.favorites.groupFilterLabel'),
+        }}
+        onChange={setActiveGroup}
+        onManage={() => setGroupModalOpen(true)}
+        onCreate={() => setGroupModalOpen(true)}
+      />
 
       <Card className="p-5 border-surface-200/50 dark:border-surface-700/50 shadow-lg">
         <div className="flex flex-col sm:flex-row gap-4">
@@ -264,12 +401,32 @@ export const FavoritesManager: React.FC = () => {
             <span className="text-sm font-medium text-error-700 dark:text-error-300">
               {t('dashboard:favoritesHistory.favorites.selected', { count: selectedItems.size })}
             </span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <select
+                value=""
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (!value) return;
+                  void handleBatchMove(value);
+                  // 保持受控值固定在占位项，选择后立即复位，便于连续操作
+                  e.currentTarget.value = '';
+                }}
+                disabled={batchMoveMutation.isPending}
+                aria-label={t('dashboard:favoritesHistory.favorites.batchMoveTo')}
+                className="h-9 rounded-lg border border-surface-300 bg-white px-2 text-xs text-surface-700 focus:ring-2 focus:ring-primary-500 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-200"
+              >
+                <option value="">{t('dashboard:favoritesHistory.favorites.batchMoveTo')}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>{group.name}</option>
+                ))}
+                <option value="__ungrouped__">{t('dashboard:favoritesHistory.favorites.groupUngrouped')}</option>
+              </select>
               <Button
                 variant="danger"
                 size="sm"
                 onClick={handleBatchRemove}
                 leftIcon={<Trash2 className="w-4 h-4" />}
+                disabled={batchDeleteMutation.isPending}
               >
                 {t('dashboard:favoritesHistory.favorites.batchDelete')}
               </Button>
@@ -323,6 +480,21 @@ export const FavoritesManager: React.FC = () => {
                       )}
                     </div>
                     <div className="flex flex-col items-center gap-2 shrink-0">
+                      {/* 44px 命中区：移动端可稳定点选，桌面端保持紧凑图标 */}
+                      <label className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800">
+                        <input
+                          type="checkbox"
+                          checked={selectedItems.has(favorite.id)}
+                          onChange={() => setSelectedItems((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(favorite.id)) next.delete(favorite.id);
+                            else next.add(favorite.id);
+                            return next;
+                          })}
+                          aria-label={t('dashboard:favoritesHistory.favorites.selectItem', { title: favorite.title })}
+                          className="h-4 w-4 rounded border-surface-300 dark:border-surface-600"
+                        />
+                      </label>
                       <button
                         onClick={() => window.open(favorite.url, '_blank')}
                         className="p-1.5 rounded-lg text-surface-400 hover:text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
@@ -394,6 +566,23 @@ export const FavoritesManager: React.FC = () => {
                       )}
                     </div>
                   )}
+
+                  {/* 单条归组：直接选择分组即可移动，移回未分组保留收藏本身 */}
+                  <div className="flex items-center gap-2 pt-1">
+                    <FolderInput className="h-3.5 w-3.5 shrink-0 text-surface-400" />
+                    <select
+                      value={favorite.groupId ?? ''}
+                      onChange={(e) => void handleMoveFavorite(favorite.id, e.target.value || null)}
+                      disabled={moveToOneMutation.isPending}
+                      aria-label={t('dashboard:favoritesHistory.favorites.groupMoveTo')}
+                      className="h-8 min-w-0 flex-1 rounded-md border border-surface-300 bg-white px-1.5 text-xs text-surface-700 focus:ring-2 focus:ring-primary-500 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-200"
+                    >
+                      <option value="">{t('dashboard:favoritesHistory.favorites.groupUngrouped')}</option>
+                      {groups.map((group) => (
+                        <option key={group.id} value={group.id}>{group.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             </Card>
@@ -410,10 +599,38 @@ export const FavoritesManager: React.FC = () => {
       ) : (
         <EmptyState
           icon={<Heart className="w-12 h-12" />}
-          title={t('dashboard:favoritesHistory.favorites.emptyTitle')}
-          description={t('dashboard:favoritesHistory.favorites.emptyDesc')}
+          title={activeGroup !== 'all'
+            ? t('dashboard:favoritesHistory.favorites.groupEmptyTitle')
+            : t('dashboard:favoritesHistory.favorites.emptyTitle')}
+          description={activeGroup !== 'all'
+            ? t('dashboard:favoritesHistory.favorites.groupEmptyDesc')
+            : t('dashboard:favoritesHistory.favorites.emptyDesc')}
         />
       )}
+
+      <FavoriteGroupManagerModal
+        isOpen={groupModalOpen}
+        groups={groups}
+        pending={createGroupMutation.isPending || renameGroupMutation.isPending || deleteGroupMutation.isPending || reorderGroupsMutation.isPending}
+        labels={{
+          title: t('dashboard:favoritesHistory.favorites.groupManage'),
+          description: t('dashboard:favoritesHistory.favorites.groupManageDesc'),
+          newPlaceholder: t('dashboard:favoritesHistory.favorites.groupNamePlaceholder'),
+          create: t('dashboard:favoritesHistory.favorites.groupCreate'),
+          rename: t('dashboard:favoritesHistory.favorites.groupRename'),
+          save: t('dashboard:favoritesHistory.favorites.groupSave'),
+          cancel: t('dashboard:favoritesHistory.favorites.cancel'),
+          delete: t('dashboard:favoritesHistory.favorites.groupDelete'),
+          moveUp: t('dashboard:favoritesHistory.favorites.groupMoveUp'),
+          moveDown: t('dashboard:favoritesHistory.favorites.groupMoveDown'),
+          empty: t('dashboard:favoritesHistory.favorites.groupEmptyList'),
+        }}
+        onClose={() => setGroupModalOpen(false)}
+        onCreate={handleCreateGroup}
+        onRename={handleRenameGroup}
+        onDelete={(group) => void handleDeleteGroup(group)}
+        onReorder={(ids) => void handleReorderGroups(ids)}
+      />
 
       <Modal
         isOpen={importModal}

@@ -16,6 +16,7 @@ export type FavoriteRef = Pick<SharedFavoriteItem, 'id' | 'url' | 'code'>;
 export type {
   SearchHistoryItem,
   FavoriteItem,
+  FavoriteGroup,
   SearchResult,
   SearchRequest,
   SearchResponse,

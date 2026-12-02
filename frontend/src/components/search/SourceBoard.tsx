@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { sourceApi } from '@/services/api';
+import { HelpLink } from '@/components/workbench';
 import { useNotification } from '@/hooks/useNotification';
 import type {
   Category,
@@ -53,6 +54,14 @@ interface AvailabilitySummary {
   availableCount: number;
   availabilityRate: number;
   avgResponseTime: number;
+}
+
+interface AvailabilityPoint {
+  status: string;
+  available: boolean;
+  responseTime: number;
+  checkedAt: string;
+  error: string | null;
 }
 
 interface GroupedCategory {
@@ -114,6 +123,7 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
   const [detailChecking, setDetailChecking] = useState(false);
   const [detailCheck, setDetailCheck] = useState<CheckResult | null>(null);
   const [availability, setAvailability] = useState<AvailabilitySummary | null>(null);
+  const [availabilityHistory, setAvailabilityHistory] = useState<AvailabilityPoint[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -258,6 +268,7 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
     setDetail(null);
     setDetailCheck(null);
     setAvailability(null);
+    setAvailabilityHistory([]);
     setDetailLoading(true);
     setAvailabilityLoading(true);
     setCustomSaved(false);
@@ -282,7 +293,10 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
     try {
       // 可用率取最近 24 小时、最多 50 次的检查记录，避免陈旧的探测结果长期拉低展示
       const history = await sourceApi.getSourceStatusHistory(id, 50, 24);
-      if (history.success && history.data) setAvailability(history.data.summary);
+      if (history.success && history.data) {
+        setAvailability(history.data.summary);
+        setAvailabilityHistory(history.data.history ?? []);
+      }
     } catch (err) {
       console.error('加载源可用率失败:', err);
     } finally {
@@ -507,6 +521,7 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
             <p className="type-meta mt-1">{t('sourceBoard:subtitle')}</p>
           </div>
           <div className="flex items-center gap-2">
+            <HelpLink sectionId="sources" />
             <button
               onClick={handleRefresh}
               disabled={loading}
@@ -976,6 +991,36 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
                           : t('sourceBoard:detail.availabilityNone')}
                     </dd>
                   </div>
+                  {availabilityHistory.length > 0 ? (
+                    <div>
+                      <dt className="text-stone-500 dark:text-stone-400">{t('sourceBoard:detail.trendTitle')}</dt>
+                      <dd className="mt-1 space-y-1.5">
+                        {/* 由旧到新渲染，柱高按响应时间缩放；失败为红色，方便一眼看出近期波动 */}
+                        <div className="flex h-8 items-end gap-0.5" aria-hidden="true">
+                          {availabilityHistory.slice().reverse().map((point, index) => (
+                            <span
+                              key={`${point.checkedAt}-${index}`}
+                              title={`${new Date(point.checkedAt).toLocaleString()} · ${point.responseTime}ms${point.error ? ` · ${point.error}` : ''}`}
+                              className={clsx(
+                                'min-w-[3px] flex-1 rounded-sm',
+                                point.available ? 'bg-emerald-500/60' : 'bg-red-500/60'
+                              )}
+                              style={{ height: `${Math.min(100, Math.max(25, point.responseTime / 20))}%` }}
+                            />
+                          ))}
+                        </div>
+                        {availabilityHistory.filter((point) => point.error).slice(0, 3).map((point, index) => (
+                          <p
+                            key={`${point.checkedAt}-err-${index}`}
+                            className="type-micro truncate text-red-500 dark:text-red-300"
+                            title={point.error ?? ''}
+                          >
+                            {new Date(point.checkedAt).toLocaleString()} · {point.error}
+                          </p>
+                        ))}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt className="text-stone-500 dark:text-stone-400">{t('sourceBoard:detail.urlTemplate')}</dt>
                     <dd className="mt-0.5 break-all rounded bg-stone-100 px-2 py-1 font-mono text-xs text-stone-700 dark:bg-stone-800 dark:text-stone-200">

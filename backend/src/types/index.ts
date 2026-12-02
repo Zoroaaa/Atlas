@@ -213,6 +213,19 @@ export interface UserFavorite {
   publisher: string | null;
   magnet_link: string | null;
   status: string;
+  /** 收藏分组；查询未关联分组时缺省，视为未分组 */
+  group_id?: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+/** 收藏分组行：favorite_count 仅在统计查询中返回 */
+export interface FavoriteGroup {
+  id: string;
+  user_id: string;
+  name: string;
+  sort_order: number;
+  favorite_count?: number;
   created_at: number;
   updated_at: number;
 }

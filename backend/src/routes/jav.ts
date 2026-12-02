@@ -39,6 +39,7 @@ import { success, error } from '@/utils';
 import { checkRateLimitD1 } from '@/utils/rate-limit';
 import { checkIsAdmin } from '@/middleware/auth';
 import { getGenreByKey } from '@/repositories/genre-repository';
+import { listCodeRankingHistory } from '@/repositories/jav-ranking-history-repository';
 import { getGenreRecommendations } from '@/services/genre-recommendation';
 import { getGenreWorks } from '@/services/genre-works';
 import {
@@ -406,6 +407,24 @@ javRoutes.get('/rankings', async (c) => {
   } catch (err) {
     console.error('JAV rankings error:', err);
     return c.json({ success: false, error: { code: 'FETCH_ERROR', message: '获取榜单失败' } }, 500);
+  }
+});
+
+// ── 番号排名趋势：详情页按需查询，单条 code 走索引 ─────
+javRoutes.get('/rankings/history', async (c) => {
+  const code = (c.req.query('code') ?? '').trim();
+  if (!code) {
+    return c.json(error('INVALID_CODE', '缺少番号'), 400);
+  }
+  const rawLimit = Number.parseInt(c.req.query('limit') ?? '8', 10);
+  const limit = Math.min(20, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 8));
+
+  try {
+    const history = await listCodeRankingHistory(c.env.DB, code, limit);
+    return c.json(success(history));
+  } catch (err) {
+    console.error('JAV ranking history error:', err);
+    return c.json(error('FETCH_ERROR', '获取排名趋势失败'), 500);
   }
 });
 

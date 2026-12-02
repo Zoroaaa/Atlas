@@ -38,9 +38,14 @@ import {
   EmptyBlock,
   Segmented,
   IconAction,
+  GroupedFilterBar,
 } from '@/components/workbench';
 import type { ChipTone } from '@/components/workbench';
+import { useResultControls } from '@/hooks/useResultControls';
 import { AnimeGroupedView } from './AnimeGroupedView';
+import type { AnimeWorkSort } from './AnimeGroupedView';
+
+const ANIME_WORK_SORTS = ['default', 'rating', 'date', 'rank'] as const;
 
 const fmt = {
   seedColor: (n: number) =>
@@ -339,6 +344,10 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
   onLoginRequired,
 }) => {
   const { t } = useTranslation(['search']);
+  const { sort: workSort, setSort: setWorkSort } = useResultControls<AnimeWorkSort, never>({
+    sortValues: ANIME_WORK_SORTS,
+    defaultSort: 'default',
+  });
   const [localPage, setLocalPage] = useState(1);
   const [atosPage, setAtosPage] = useState(1);
   const [mikanPage, setMikanPage] = useState(1);
@@ -457,6 +466,20 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
         />
       </PanelSection>
 
+      {hasGrouped ? (
+        <GroupedFilterBar
+          sortLabel={t('search:anime.workSort')}
+          sortOptions={[
+            { value: 'default', label: t('search:anime.sortDefault') },
+            { value: 'rating', label: t('search:anime.sortByRating') },
+            { value: 'date', label: t('search:anime.sortByDate') },
+            { value: 'rank', label: t('search:anime.sortByRank') },
+          ]}
+          sortValue={workSort}
+          onSortChange={(value) => setWorkSort(value as AnimeWorkSort)}
+        />
+      ) : null}
+
       {errorNotices.length > 0 ? (
         <div className="space-y-1.5 px-4 pb-3 pt-2 sm:px-5">
           {errorNotices.slice(0, 3).map((notice) => (
@@ -484,6 +507,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
           isProxyEnabled={isProxyEnabled}
           favorites={favorites}
           onToggleFavorite={onToggleFavorite}
+          workSort={workSort}
         />
       ) : null}
 

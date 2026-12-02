@@ -43,6 +43,17 @@ export interface FavoriteItem {
   publisher?: string;
   magnetLink?: string;
   status?: string;
+  /** 所属收藏分组；缺省或 null 表示未分组 */
+  groupId?: string | null;
+}
+
+/** 收藏分组：favoriteCount 由服务端按当前用户统计 */
+export interface FavoriteGroup {
+  id: string;
+  name: string;
+  sortOrder: number;
+  favoriteCount: number;
+  createdAt: number;
 }
 
 /** 单个源站的搜索命中结果。 */

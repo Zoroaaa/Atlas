@@ -45,6 +45,12 @@ export const VALIDATION_RULES = {
     ICON_MAX_LENGTH: 50,
   },
 
+  // 收藏分组：数量与名称都做上限，避免分组栏无限膨胀
+  FAVORITE_GROUPS: {
+    MAX_COUNT: 50,
+    NAME_MAX_LENGTH: 30,
+  },
+
   SEARCH_HISTORY: {
     MAX_COUNT: 1000,
   },

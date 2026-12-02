@@ -381,12 +381,29 @@ function UngroupedResourcesSection({ resources }: { resources: AnimeUnifiedResou
 
 // ─── main component ──────────────────────────────────────────────────────────
 
+export type AnimeWorkSort = 'default' | 'rating' | 'date' | 'rank';
+
 interface AnimeGroupedViewProps {
   data: AnimeEnrichedData;
   isAuthenticated?: boolean;
   isProxyEnabled?: boolean;
   favorites?: FavoriteRef[];
   onToggleFavorite?: (subject: BangumiSubject) => void;
+  /** 作品级排序；默认保持后端相关度顺序 */
+  workSort?: AnimeWorkSort;
+}
+
+/** 按作品维度排序分组；缺值排在末尾，避免无评分/无日期的作品挤到前面 */
+function sortWorks<T extends { subject: BangumiSubject }>(groups: T[], sort: AnimeWorkSort): T[] {
+  if (sort === 'default') return groups;
+  const sorted = [...groups];
+  if (sort === 'rating') sorted.sort((a, b) => (b.subject.rating || 0) - (a.subject.rating || 0));
+  else if (sort === 'date') sorted.sort((a, b) => (b.subject.airDate || '').localeCompare(a.subject.airDate || ''));
+  else if (sort === 'rank') {
+    const rankOf = (g: T) => (g.subject.rank && g.subject.rank > 0 ? g.subject.rank : Number.MAX_SAFE_INTEGER);
+    sorted.sort((a, b) => rankOf(a) - rankOf(b));
+  }
+  return sorted;
 }
 
 export const AnimeGroupedView: React.FC<AnimeGroupedViewProps> = ({
@@ -395,6 +412,7 @@ export const AnimeGroupedView: React.FC<AnimeGroupedViewProps> = ({
   isProxyEnabled = false,
   favorites = [],
   onToggleFavorite,
+  workSort = 'default',
 }) => {
   const { t } = useTranslation(['search']);
   const grouped = data.grouped;
@@ -402,9 +420,9 @@ export const AnimeGroupedView: React.FC<AnimeGroupedViewProps> = ({
 
   const isBgmFavorited = (url: string) => favorites.some(f => f.url === url);
 
-  // 有资源的分组 + 无资源的分组
-  const withResources = grouped.groups.filter(g => g.resources.length > 0);
-  const withoutResources = grouped.groups.filter(g => g.resources.length === 0);
+  // 有资源的分组 + 无资源的分组（作品级排序只改变顺序，不改变分组内容）
+  const withResources = sortWorks(grouped.groups.filter(g => g.resources.length > 0), workSort);
+  const withoutResources = sortWorks(grouped.groups.filter(g => g.resources.length === 0), workSort);
 
   return (
     <div>

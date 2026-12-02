@@ -13,6 +13,7 @@ import {
   IconAction,
   LoadingBlock,
   EmptyBlock,
+  HelpLink,
 } from '@/components/workbench';
 import { SearchResultsPanel } from './SearchResultsPanel';
 import { getResultPanel } from '@/config/resultPanels';
@@ -113,6 +114,7 @@ export const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
             isPullingExternal={javFlow.isPullingExternal}
             onCodeClick={searchFlow.handleCodeClick}
             onActressClick={onActressClick}
+            showRankingHistory
           />
           {javRelatedSeed ? (
             <JavRecommendationsPanel
@@ -164,6 +166,7 @@ export const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         meta={t(SEARCH_TABS_META[activeTab] ?? 'search:results.title')}
         actions={
           <>
+            <HelpLink sectionId="filters-sort" />
             {enrichedData ? (
               <IconAction
                 icon={<RefreshCw className={`h-3.5 w-3.5 ${searchFlow.isSearching ? 'animate-spin' : ''}`} />}

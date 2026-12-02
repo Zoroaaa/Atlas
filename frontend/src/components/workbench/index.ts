@@ -12,3 +12,4 @@ export { LazyMount } from './LazyMount';
 export type { ChipTone } from './Chip';
 export { GroupedHeader, GroupedFilterBar } from './GroupedSection';
 export type { GroupedFilterOption } from './GroupedSection';
+export { HelpLink } from './HelpLink';

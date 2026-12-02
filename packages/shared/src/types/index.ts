@@ -6,7 +6,7 @@ export type { User, UserSettings, LoginRequest, RegisterRequest, AuthResponse,
   SendRegistrationCodeRequest, VerifyCurrentEmailRequest, CancelEmailChangeRequest } from './auth';
 export { DEFAULT_USER_SETTINGS } from './auth';
 
-export type { SearchHistoryItem, FavoriteItem, SearchResult,
+export type { SearchHistoryItem, FavoriteItem, FavoriteGroup, SearchResult,
   SearchRequest, SearchResponse, SearchSuggestion,
   AddFavoriteRequest, SaveSearchHistoryRequest, SearchStats } from './search';
 
@@ -40,6 +40,12 @@ export type {
   UpdateSearchHistoryRequest,
   BatchDeleteSearchHistoryRequest,
   UpdateFavoriteStatusRequest,
+  CreateFavoriteGroupRequest,
+  RenameFavoriteGroupRequest,
+  ReorderFavoriteGroupsRequest,
+  MoveFavoriteGroupRequest,
+  BatchFavoriteIdsRequest,
+  BatchMoveFavoritesRequest,
 } from '../schemas/user';
 export type { ReportErrorRequest, BatchSourceStatusRequest } from '../schemas/system';
 export type {

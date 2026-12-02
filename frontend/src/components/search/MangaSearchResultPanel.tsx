@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Heart, RefreshCw, ShieldCheck, Star, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -13,8 +13,15 @@ import {
   EmptyBlock,
   IconAction,
   ResultPanelShell,
+  GroupedFilterBar,
 } from '@/components/workbench';
 import type { ChipTone } from '@/components/workbench';
+import { useResultControls } from '@/hooks/useResultControls';
+
+const MANGA_SORT_VALUES = ['default', 'updated', 'rating', 'chapters', 'title'] as const;
+type MangaSort = (typeof MANGA_SORT_VALUES)[number];
+const MANGA_STATUS_VALUES = ['all', 'ongoing', 'completed', 'hiatus', 'cancelled'] as const;
+type MangaStatusFilter = (typeof MANGA_STATUS_VALUES)[number];
 
 interface MangaItem {
   id: string;
@@ -80,15 +87,55 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
   const { t } = useTranslation(['search']);
   const [localPage, setLocalPage] = useState(1);
   const PAGE_SIZE = 10;
-  const list = data.manga ?? [];
+  // 稳定引用，避免 useMemo 依赖在每次渲染都变化
+  const list = useMemo(() => data.manga ?? [], [data.manga]);
+  const { sort, filter: statusFilter, setSort, setFilter } = useResultControls<MangaSort, MangaStatusFilter>({
+    sortValues: MANGA_SORT_VALUES,
+    defaultSort: 'default',
+    filterValues: MANGA_STATUS_VALUES,
+    defaultFilter: 'all',
+  });
 
   // 换关键词后重置本地分页，避免停留在上一批数据的页码
   useEffect(() => {
     setLocalPage(1);
   }, [data.keyword, data.page]);
 
-  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const paged = list.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
+  // 排序/筛选变化后回到第一页，避免页码与结果集错位（不触发搜索）
+  useEffect(() => {
+    setLocalPage(1);
+  }, [sort, statusFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    list.forEach((item) => { if (item.status) counts[item.status] = (counts[item.status] || 0) + 1; });
+    return counts;
+  }, [list]);
+
+  const processed = useMemo(() => {
+    const filtered = statusFilter === 'all' ? list : list.filter((item) => item.status === statusFilter);
+    const sorted = [...filtered];
+    switch (sort) {
+      case 'updated':
+        sorted.sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || ''));
+        break;
+      case 'rating':
+        sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+        break;
+      case 'chapters':
+        sorted.sort((a, b) => (b.chapterCount ?? 0) - (a.chapterCount ?? 0));
+        break;
+      case 'title':
+        sorted.sort((a, b) => a.title.localeCompare(b.title));
+        break;
+      default:
+        break;
+    }
+    return sorted;
+  }, [list, sort, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(processed.length / PAGE_SIZE));
+  const paged = processed.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
   const isFavorited = (id: string) => favorites.some((favorite) => favorite.url?.includes(id));
   const hasError = !!data.errors?.mangadex;
 
@@ -135,6 +182,32 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
       onLoadMore={onPageChange && data.hasMore && localPage >= totalPages ? () => onPageChange(data.page + 1) : undefined}
       loadMoreLabel={t('search:manga.loadMore')}
     >
+      <GroupedFilterBar
+        className="!px-0 !pb-3"
+        sortLabel={t('search:manga.sort')}
+        sortOptions={[
+          { value: 'default', label: t('search:manga.sortDefault') },
+          { value: 'updated', label: t('search:manga.sortByUpdated') },
+          { value: 'rating', label: t('search:manga.sortByRating') },
+          { value: 'chapters', label: t('search:manga.sortByChapters') },
+          { value: 'title', label: t('search:manga.sortByTitle') },
+        ]}
+        sortValue={sort}
+        onSortChange={(value) => setSort(value as MangaSort)}
+        filterLabel={t('search:manga.statusFilter')}
+        filterOptions={[
+          { value: 'all', label: t('search:manga.all'), count: list.length },
+          ...MANGA_STATUS_VALUES
+            .filter((value) => value !== 'all' && statusCounts[value])
+            .map((value) => ({ value, label: statusLabel(t, value), count: statusCounts[value] })),
+        ]}
+        filterValue={statusFilter}
+        onFilterChange={(value) => setFilter(value as MangaStatusFilter)}
+      />
+
+      {processed.length === 0 ? (
+        <p className="py-6 text-center text-xs text-surface-500">{t('search:manga.empty')}</p>
+      ) : (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {paged.map((item) => {
           const mangaUrl = item.detailUrl || `https://mangadex.org/title/${item.id}`;
@@ -205,6 +278,7 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
           );
         })}
       </div>
+      )}
     </ResultPanelShell>
   );
 };

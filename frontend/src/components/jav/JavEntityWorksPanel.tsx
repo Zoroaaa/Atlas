@@ -1,19 +1,17 @@
 /**
- * JavBus 实体作品列表（导演 / 制作商 / 发行商 / 系列）
+ * JavBus 实体作品列表弹窗（导演 / 制作商 / 发行商 / 系列 / 标签）
  *
- * 详情卡片上的实体字段点击后打开：
- * - content_data 里有实体链接时直接请求 /jav/entity?path=...
- * - 老记录没有链接时先请求 /jav/entity/resolve?code=... 回源解析一次
+ * 详情卡片点击实体字段后打开；取数逻辑抽到 useJavEntityWorks，供实体聚合页复用。
  */
-import { useEffect, useState } from 'react';
-import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react';
+import { AlertCircle, ExternalLink, Maximize2, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Loading, ProxyImage } from '@/components/ui';
 import { EmptyBlock } from '@/components/workbench';
-import { apiClient } from '@/services/api';
 import { getProxyImageUrl } from '@/utils/imageProxy';
+import { buildEntityPageHref } from '@/utils/javEntity';
 import { FollowButton } from '@/components/follow/FollowButton';
-import type { JavEntityLink, JavEntityTarget, JavEntityWorkItem } from '@/types';
+import { useJavEntityWorks } from '@/hooks/useJavEntityWorks';
+import type { JavEntityTarget } from '@/types';
 
 /** 实体类型对应的字段文案（复用详情卡片的字段名） */
 const KIND_LABEL_KEY: Record<JavEntityTarget['kind'], string> = {
@@ -31,37 +29,6 @@ interface JavEntityWorksPanelProps {
   onCodeClick?: (code: string) => void;
 }
 
-interface EntityWorksData {
-  path: string;
-  externalUrl?: string;
-  items: JavEntityWorkItem[];
-}
-
-interface EntityLinksData {
-  directorLinks?: JavEntityLink[];
-  makerLinks?: JavEntityLink[];
-  publisherLinks?: JavEntityLink[];
-  seriesLinks?: JavEntityLink[];
-  tagLinks?: JavEntityLink[];
-}
-
-const LINKS_KEY: Record<JavEntityTarget['kind'], keyof EntityLinksData> = {
-  director: 'directorLinks',
-  studio: 'makerLinks',
-  label: 'publisherLinks',
-  series: 'seriesLinks',
-  tag: 'tagLinks',
-};
-
-const pickPath = (data: EntityLinksData, target: JavEntityTarget): string | undefined => {
-  const links = data[LINKS_KEY[target.kind]] ?? [];
-  if (links.length === 0) return undefined;
-  const exact = links.find((link) => link.name === target.name);
-  if (exact) return exact.path;
-  // 多值字段用 " / " 拼接（如发行商 A / B），按包含关系回退到第一个匹配
-  return (links.find((link) => target.name.includes(link.name)) ?? links[0])?.path;
-};
-
 /** 实体作品弹窗：列表项点击回到番号搜索，老记录缺链接时先回源解析 */
 export const JavEntityWorksPanel: React.FC<JavEntityWorksPanelProps> = ({
   entity,
@@ -69,72 +36,33 @@ export const JavEntityWorksPanel: React.FC<JavEntityWorksPanelProps> = ({
   onCodeClick,
 }) => {
   const { t } = useTranslation(['jav']);
-  const [items, setItems] = useState<JavEntityWorkItem[]>([]);
-  const [externalUrl, setExternalUrl] = useState<string | undefined>();
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [reloadKey, setReloadKey] = useState(0);
-  // 老记录没有实体链接时由 resolve 接口补出路径，关注按钮要用解析后的路径
-  const [resolvedPath, setResolvedPath] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (!entity) {
-      setStatus('idle');
-      setItems([]);
-      setExternalUrl(undefined);
-      setResolvedPath(undefined);
-      return;
-    }
-
-    let cancelled = false;
-    const load = async () => {
-      setStatus('loading');
-      setItems([]);
-      setExternalUrl(undefined);
-      setResolvedPath(entity.path);
-      try {
-        let path = entity.path;
-        if (!path) {
-          if (!entity.code) throw new Error('missing entity code');
-          const resolution = await apiClient.get<{ success: boolean; data?: EntityLinksData }>(
-            `/jav/entity/resolve?code=${encodeURIComponent(entity.code)}`
-          );
-          path = resolution.data ? pickPath(resolution.data, entity) : undefined;
-          if (!path) throw new Error('entity link not found');
-        }
-
-        const response = await apiClient.get<{ success: boolean; data?: EntityWorksData }>(
-          `/jav/entity?path=${encodeURIComponent(path)}`
-        );
-        if (cancelled) return;
-        setResolvedPath(path);
-        setItems(response.data?.items ?? []);
-        setExternalUrl(response.data?.externalUrl);
-        setStatus('success');
-      } catch (err) {
-        if (cancelled) return;
-        console.error('[JavEntityWorksPanel] load failed:', err);
-        setStatus('error');
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [entity, reloadKey]);
+  const { items, externalUrl, status, resolvedPath, reload } = useJavEntityWorks(entity);
 
   const title = entity ? t('jav:entity.title', { name: entity.name }) : '';
+  // 页面 URL 只带 slug，完整路径留给关注与取数；统一由 buildEntityPageHref 生成，避免类型前缀重复
+  const pageHref = entity ? buildEntityPageHref(entity.kind, resolvedPath ?? entity.path, entity.name) : undefined;
 
   return (
     <Modal isOpen={!!entity} onClose={onClose} title={title} size="lg">
       {entity ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="type-micro text-surface-500">{t(KIND_LABEL_KEY[entity.kind])}</span>
-          <FollowButton
-            name={entity.name}
-            entityType={entity.kind}
-            entityPath={resolvedPath ?? entity.path}
-          />
+          <div className="flex items-center gap-2">
+            <FollowButton
+              name={entity.name}
+              entityType={entity.kind}
+              entityPath={resolvedPath ?? entity.path}
+            />
+            {pageHref ? (
+              <a
+                href={pageHref}
+                className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-100 px-1.5 text-[11px] font-medium text-surface-600 transition-colors hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"
+              >
+                <Maximize2 className="h-3 w-3" />
+                {t('jav:entity.openPage')}
+              </a>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -152,7 +80,7 @@ export const JavEntityWorksPanel: React.FC<JavEntityWorksPanelProps> = ({
           action={
             <button
               type="button"
-              onClick={() => setReloadKey((value) => value + 1)}
+              onClick={reload}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-500 px-3 text-[11px] font-medium text-white transition-colors hover:bg-primary-600"
             >
               <RefreshCw className="h-3.5 w-3.5" />

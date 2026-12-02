@@ -10,6 +10,7 @@ import { camelizeKeys } from '@/utils';
 import type {
   SearchHistoryItem,
   FavoriteItem,
+  FavoriteGroup,
   FavoriteRef,
   SearchHistoryStats,
   AddFavoriteRequest,
@@ -21,6 +22,12 @@ import type {
   UpdateFavoriteStatusRequest,
   UpdateSettingsRequest,
   UpdateProfileRequest,
+  CreateFavoriteGroupRequest,
+  RenameFavoriteGroupRequest,
+  ReorderFavoriteGroupsRequest,
+  MoveFavoriteGroupRequest,
+  BatchFavoriteIdsRequest,
+  BatchMoveFavoritesRequest,
 } from '@codeseek/shared';
 import type {
   SearchEndpointResponse,
@@ -77,12 +84,13 @@ export const userApi = {
   getFavoritesPage: async (
     page: number,
     pageSize: number,
-    opts: { q?: string; sort?: 'date' | 'title'; order?: 'asc' | 'desc' } = {}
+    opts: { q?: string; sort?: 'date' | 'title'; order?: 'asc' | 'desc'; groupId?: string } = {}
   ): Promise<ApiResponse<{ favorites: FavoriteItem[]; total: number }>> => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (opts.q) params.set('q', opts.q);
     if (opts.sort) params.set('sort', opts.sort);
     if (opts.order) params.set('order', opts.order);
+    if (opts.groupId) params.set('groupId', opts.groupId);
     const response = await apiClient.get<{ success: boolean; data: { favorites: Array<Record<string, unknown>>; total: number } }>(
       `/user/favorites?${params.toString()}`
     );
@@ -212,6 +220,89 @@ export const userApi = {
     const { updateFavoriteStatusSchema } = await import('@codeseek/shared/schemas/user');
     const payload = await parseRequest<UpdateFavoriteStatusRequest>(updateFavoriteStatusSchema, { status });
     return apiClient.patch(`/user/favorites/${id}/status`, payload);
+  },
+
+  // ── 收藏分组 ─────────────────────────────
+
+  getFavoriteGroups: async (): Promise<ApiResponse<{
+    groups: FavoriteGroup[];
+    total: number;
+    ungroupedCount: number;
+  }>> => {
+    const response = await apiClient.get<{ success: boolean; data: { groups: FavoriteGroup[]; total: number; ungroupedCount: number } }>(
+      '/user/favorite-groups'
+    );
+    if (response.success && response.data) {
+      return {
+        success: true,
+        data: {
+          groups: response.data.groups ?? [],
+          total: response.data.total ?? 0,
+          ungroupedCount: response.data.ungroupedCount ?? 0,
+        },
+      };
+    }
+    return { success: false };
+  },
+
+  createFavoriteGroup: async (name: string): Promise<{
+    success: boolean;
+    data: { id: string; name: string; sortOrder: number };
+    message: string;
+  }> => {
+    const { createFavoriteGroupSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<CreateFavoriteGroupRequest>(createFavoriteGroupSchema, { name });
+    return apiClient.post('/user/favorite-groups', payload);
+  },
+
+  renameFavoriteGroup: async (id: string, name: string): Promise<{
+    success: boolean;
+    data: { id: string; name: string };
+    message: string;
+  }> => {
+    const { renameFavoriteGroupSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<RenameFavoriteGroupRequest>(renameFavoriteGroupSchema, { name });
+    return apiClient.patch(`/user/favorite-groups/${id}`, payload);
+  },
+
+  reorderFavoriteGroups: async (ids: string[]): Promise<{ success: boolean; message: string }> => {
+    const { reorderFavoriteGroupsSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<ReorderFavoriteGroupsRequest>(reorderFavoriteGroupsSchema, { ids });
+    return apiClient.put('/user/favorite-groups/order', payload);
+  },
+
+  deleteFavoriteGroup: async (id: string): Promise<{ success: boolean; message: string }> => {
+    return apiClient.delete(`/user/favorite-groups/${id}`);
+  },
+
+  moveFavoriteToGroup: async (id: string, groupId: string | null): Promise<{
+    success: boolean;
+    data: { id: string; groupId: string | null };
+    message: string;
+  }> => {
+    const { moveFavoriteGroupSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<MoveFavoriteGroupRequest>(moveFavoriteGroupSchema, { groupId });
+    return apiClient.patch(`/user/favorites/${id}/group`, payload);
+  },
+
+  batchMoveFavorites: async (ids: string[], groupId: string | null): Promise<{
+    success: boolean;
+    data: { movedCount: number };
+    message: string;
+  }> => {
+    const { batchMoveFavoritesSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<BatchMoveFavoritesRequest>(batchMoveFavoritesSchema, { ids, groupId });
+    return apiClient.post('/user/favorites/batch-move', payload);
+  },
+
+  batchDeleteFavorites: async (ids: string[]): Promise<{
+    success: boolean;
+    data: { deletedCount: number };
+    message: string;
+  }> => {
+    const { batchFavoriteIdsSchema } = await import('@codeseek/shared/schemas/user');
+    const payload = await parseRequest<BatchFavoriteIdsRequest>(batchFavoriteIdsSchema, { ids });
+    return apiClient.post('/user/favorites/batch-delete', payload);
   },
 
   getSearchHistory: async (limit = 50): Promise<SearchHistoryResponse> => {
