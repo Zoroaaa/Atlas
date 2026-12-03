@@ -967,7 +967,7 @@ javRoutes.get('/actress-detail', async (c) => {
   try {
     const normalized = await resolveActressKeyword(c.env.DB, name);
     // 缓存键用请求原名：归一化名可能把不同原名折叠成同一个错误字形
-    const cacheKey = `jav-actress-detail-v2/${encodeURIComponent(name.toLowerCase())}/${page}`;
+    const cacheKey = `jav-actress-detail-v3/${encodeURIComponent(name.toLowerCase())}/${page}`;
     const cached = await getCachedJson<Awaited<ReturnType<typeof fetchActressDetail>>>(cacheKey);
     if (cached) {
       c.header('Cache-Control', `public, max-age=${JAV_ACTRESS_LIBRARY.DETAIL_CACHE_TTL_SECONDS}`);
@@ -997,7 +997,7 @@ javRoutes.get('/actress-detail', async (c) => {
 javRoutes.get('/actresses', async (c) => {
   const forceRefresh = c.req.query('refresh') === '1';
   // 版本号参与缓存键：聚合口径调整时必须升版，否则旧缓存会继续返回旧榜单
-  const cacheKey = new Request('https://internal/jav-hot-actresses-v8');
+  const cacheKey = new Request('https://internal/jav-hot-actresses-v9');
   const cache = caches.default;
 
   if (!forceRefresh) {

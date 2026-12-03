@@ -4,6 +4,7 @@ import {
   isJavbusEmptyMagnetResponse,
   isJavbusVerificationPage,
   isReleasedBeforeMonthsAgo,
+  parseActressList,
   parseMagnets,
 } from '../jav-utils';
 
@@ -217,5 +218,40 @@ describe('isReleasedBeforeMonthsAgo（搜索本地优先的 3 个月边界）', 
     expect(isReleasedBeforeMonthsAgo(undefined, 3, now)).toBe(false);
     expect(isReleasedBeforeMonthsAgo('', 3, now)).toBe(false);
     expect(isReleasedBeforeMonthsAgo('2026/08/15', 3, now)).toBe(false);
+  });
+});
+
+describe('parseActressList（含无码分区与占位头像）', () => {
+  it('解析 /uncensored/star 链接并保留分区路径', () => {
+    const html = `
+      <a class="avatar-box aave" href="https://www.javbus.com/uncensored/star/13td">
+        <div class="photo-frame"><img src="/imgs/actress/nowprinting.gif" title="白咲雪乃"></div>
+        <div class="photo-info"><span class="pb10">白咲雪乃</span></div>
+      </a>`;
+    const entries = parseActressList(html, 10);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      key: '13td',
+      name: '白咲雪乃',
+      path: '/uncensored/star/13td',
+    });
+    // nowprinting.gif 是源站占位图，不能当真实头像
+    expect(entries[0].cover).toBeUndefined();
+  });
+
+  it('相对链接同样可以解析', () => {
+    const html = `
+      <a class="avatar-box" href="/star/2xi">
+        <div class="photo-frame"><img src="/pics/actress/2xi_a.jpg" title="葵つかさ"></div>
+      </a>`;
+    const entries = parseActressList(html, 10);
+
+    expect(entries[0]).toMatchObject({
+      key: '2xi',
+      name: '葵つかさ',
+      path: '/star/2xi',
+      cover: 'https://www.javbus.com/pics/actress/2xi_a.jpg',
+    });
   });
 });

@@ -49,6 +49,8 @@ export interface ResolvedStar {
   key: string;
   name: string;
   avatar?: string;
+  /** 女优页路径：/star/{key} 或 /uncensored/star/{key} */
+  path?: string;
 }
 
 /** 按名字在 JavBus 查女优 key；未匹配返回 null，资料源异常时抛出 */
@@ -77,9 +79,14 @@ export async function resolveStar(name: string, timeoutMs = 15000): Promise<Reso
       // 精确匹配（忽略空白/大小写）；唯一结果只作为所有候选都失败后的兜底，
       // 宁可提示未找到，也不能悄悄关注成另一个人
       const hit = list.find((entry) => targetKeys.has(actressNameKey(entry.name)));
-      if (hit) return { key: hit.key, name: hit.name, avatar: hit.cover };
+      if (hit) return { key: hit.key, name: hit.name, avatar: hit.cover, path: hit.path };
       if (!uniqueFallback && list.length === 1) {
-        uniqueFallback = { key: list[0].key, name: list[0].name, avatar: list[0].cover };
+        uniqueFallback = {
+          key: list[0].key,
+          name: list[0].name,
+          avatar: list[0].cover,
+          path: list[0].path,
+        };
       }
     } catch (err) {
       sourceError = err instanceof Error ? err : new Error(String(err));
@@ -91,12 +98,54 @@ export async function resolveStar(name: string, timeoutMs = 15000): Promise<Reso
   return null;
 }
 
-/** 抓取女优主页第一页作品（新→旧）。资料源异常时抛出，真正没有作品返回 [] */
-export async function fetchStarWorks(key: string): Promise<JavItem[]> {
-  const html = await getHtml(`${JAVBUS_BASE}/star/${encodeURIComponent(key)}`, 15000);
-  if (!html) throw new Error('JavBus 无响应');
-  if (html.length < 500 || !/id="waterfall"/.test(html)) throw new Error('JavBus 返回异常内容');
-  return parseGrid(html, 'javbus-star');
+/** 解析 star 页顶部展示名；用于识别同 key 在不同分区指向不同女优 */
+function parseStarPageName(html: string): string | undefined {
+  const pb = html.match(/class="pb10"[^>]*>([^<]+)</i);
+  if (pb?.[1]?.trim()) return pb[1].trim();
+  const title = html.match(/class="avatar-box[^"]*"[\s\S]{0,800}?<img[^>]+title="([^"]+)"/i);
+  return title?.[1]?.trim();
+}
+
+export interface StarWorksFetch {
+  /** 实际命中的女优页路径，用于来源归属 */
+  path: string;
+  works: JavItem[];
+}
+
+/**
+ * 抓取女优主页第一页作品（新→旧）。
+ *
+ * 无码女优的 star slug 可能与有码分区另一个女优相同（如 13td），
+ * 因此按名字校验页面是否匹配；不匹配时切到 /uncensored/star/{key}。
+ * 资料源异常时抛出，真正没有作品返回空数组。
+ */
+export async function fetchStarWorks(key: string, name?: string): Promise<StarWorksFetch> {
+  const paths = [
+    `/star/${encodeURIComponent(key)}`,
+    `/uncensored/star/${encodeURIComponent(key)}`,
+  ];
+  let lastError: Error | null = null;
+
+  for (const path of paths) {
+    try {
+      const html = await getHtml(`${JAVBUS_BASE}${path}`, 15000);
+      if (!html) throw new Error('JavBus 无响应');
+      if (html.length < 500 || !/id="waterfall"/.test(html)) {
+        throw new Error('JavBus 返回异常内容');
+      }
+
+      const pageName = parseStarPageName(html);
+      if (name && pageName && actressNameKey(pageName) !== actressNameKey(name)) {
+        continue;
+      }
+      return { path, works: parseGrid(html, 'javbus-star') };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
+  if (lastError) throw lastError;
+  return { path: paths[0], works: [] };
 }
 
 /** 抓取导演/制作商/发行商/系列/标签列表页第一页作品 */
@@ -259,9 +308,12 @@ export async function syncWatch(db: D1Database, key: string, options: SyncWatchO
   if (!entityType) return { ok: false, baseline: false, newCount: 0 };
   const isJavType = entityType !== 'anime' && entityType !== 'tv';
   let works: JavItem[];
+  let starPath: string | undefined;
   try {
     if (entityType === 'actress') {
-      works = await fetchStarWorks(key);
+      const star = await fetchStarWorks(key, watch.name);
+      works = star.works;
+      starPath = star.path;
     } else if (entityType === 'anime') {
       const subjectId = key.slice('anime:'.length);
       works = await fetchAnimeEpisodes(subjectId, watch.avatar ?? undefined);
@@ -317,7 +369,7 @@ export async function syncWatch(db: D1Database, key: string, options: SyncWatchO
   if (isJavType) {
     try {
       const sourcePath = entityType === 'actress'
-        ? `/star/${encodeURIComponent(key)}`
+        ? starPath ?? `/star/${encodeURIComponent(key)}`
         : entityPathFromKey(key);
       await upsertWorksToLibrary(db, works, {
         sourceName: 'JavBus',

@@ -105,10 +105,11 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
   const totalTagPages = Math.max(1, Math.ceil(allTotal / JAV_TAGS_PAGE_SIZE));
   const isNewUser = tagsQuery.data?.isNewUser ?? false;
 
-  // 全部标签数据变短导致页码越界时收敛到最后一页
+  // 全部标签数据变短导致页码越界时收敛到最后一页；加载中不收敛，避免把页码打回第一页
   useEffect(() => {
+    if (!allTagsQuery.data) return;
     if (tagPage > totalTagPages) setTagPage(totalTagPages);
-  }, [tagPage, totalTagPages]);
+  }, [tagPage, totalTagPages, allTagsQuery.data]);
 
   if (!isAuthenticated) return null;
 

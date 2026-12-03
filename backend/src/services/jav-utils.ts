@@ -126,12 +126,20 @@ export interface ActressListEntry {
   key: string;
   name: string;
   cover?: string;
+  /** 女优页路径：/star/{key} 或 /uncensored/star/{key}（无码女优必须带 uncensored 前缀） */
+  path: string;
+}
+
+/** JavBus 占位头像：源站无头像时不能当成真实封面 */
+export function isPlaceholderAvatar(url: string | undefined): boolean {
+  return !url || /nowprinting|noimage/i.test(url);
 }
 
 /**
  * 解析 JavBus 女优列表（/actresses 页与 /searchstar/{keyword} 页共用同一 avatar-box 结构）
  *
  *   <a class="avatar-box text-center" href="https://www.javbus.com/star/2xi">
+ *   <a class="avatar-box aave" href="https://www.javbus.com/uncensored/star/13td">
  *     <div class="photo-frame"><img src="/pics/actress/2xi_a.jpg" title="葵つかさ"></div>
  *     <div class="photo-info"><span>葵つかさ</span></div>
  *   </a>
@@ -139,19 +147,22 @@ export interface ActressListEntry {
 export function parseActressList(html: string, limit = 50): ActressListEntry[] {
   if (!html) return [];
   const entries: ActressListEntry[] = [];
-  const re = /href="https?:\/\/www\.javbus\.com\/star\/([a-z0-9]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  // 无码女优链接带 /uncensored 前缀；同一 key 在不同分区可能是不同女优
+  const re = /href="(?:https?:\/\/www\.javbus\.com)?\/((?:uncensored\/)?star)\/([a-z0-9]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null && entries.length < limit) {
-    const key = m[1].trim();
-    const block = m[2];
+    const sectionPath = m[1].trim();
+    const key = m[2].trim();
+    const block = m[3];
     // 优先从 img title 提取名字，其次从 span
     const titleM = block.match(/title="([^"]+)"/i);
     const spanM = block.match(/<span[^>]*>([^<]+)<\/span>/i);
     const name = (titleM ? titleM[1] : spanM ? spanM[1] : '').trim();
     if (!key || !name || name.length > 30) continue;
-    if (entries.find(e => e.key === key)) continue;
+    if (entries.find(e => e.key === key && e.path === `/${sectionPath}/${key}`)) continue;
     const imgM = block.match(/<img[^>]+src="([^"]+)"/i);
-    entries.push({ key, name, cover: imgM ? normalizeJavbusUrl(imgM[1]) : undefined });
+    const cover = imgM && !isPlaceholderAvatar(imgM[1]) ? normalizeJavbusUrl(imgM[1]) : undefined;
+    entries.push({ key, name, cover, path: `/${sectionPath}/${key}` });
   }
   return entries;
 }

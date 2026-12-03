@@ -5,7 +5,7 @@
  * JavBus 是日文站，中文俗称/简繁体必须先经 normalizeActressKeyword 转成日文名。
  */
 
-import { getHtml, normalizeJavbusUrl, parseActressList, parseGrid, type ActressListEntry, type JavItem } from '@/services/jav-utils';
+import { getHtml, isPlaceholderAvatar, normalizeJavbusUrl, parseActressList, parseGrid, type ActressListEntry, type JavItem } from '@/services/jav-utils';
 import { actressNameKey, normalizeActressKeyword } from '@/services/actress-name-map';
 import { mapWithConcurrency } from '@/utils';
 
@@ -70,11 +70,14 @@ function parseStarProfile(
 ): ActressProfile | null {
   if (!html || html.length < 500) return null;
 
-  const blockM = html.match(/class="avatar-box"[\s\S]*?<\/div>\s*<\/div>/i);
+  // 无码女优的容器是 class="avatar-box aave"，正则必须允许额外 class
+  const blockM = html.match(/class="avatar-box[^"]*"[\s\S]*?<\/div>\s*<\/div>/i);
   const block = blockM ? blockM[0] : html;
 
   const imgM = block.match(/<img[^>]+src="([^"]+)"/i);
-  const cover = imgM ? normalizeJavbusUrl(imgM[1]) : entry.cover;
+  const imgSrc = imgM?.[1];
+  // nowprinting 是源站占位图，不能当真实头像
+  const cover = imgSrc && !isPlaceholderAvatar(imgSrc) ? normalizeJavbusUrl(imgSrc) : entry.cover;
 
   const nameM = block.match(/<span[^>]*class="[^"]*pb10[^"]*"[^>]*>([^<]+)<\/span>/i);
   const name = (nameM ? nameM[1] : entry.name).trim();
@@ -167,7 +170,7 @@ export async function fetchActresses(
   if (list.length === 0) return []; // 真实未匹配
 
   const fetched = await mapWithConcurrency(list, DETAIL_FETCH_CONCURRENCY, async (entry, index) => {
-    const detailUrl = `${JAVBUS_BASE}/star/${entry.key}`;
+    const detailUrl = `${JAVBUS_BASE}${entry.path}`;
     // 按序错开首次请求；并发度已由 mapWithConcurrency 限制
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, DETAIL_FETCH_GAP_MS));
     try {
@@ -182,8 +185,7 @@ export async function fetchActresses(
   return fetched.map((profile, i) => {
     if (profile) return profile;
     const entry = list[i];
-    const detailUrl = `${JAVBUS_BASE}/star/${entry.key}`;
-    return { id: entry.key, name: entry.name, cover: entry.cover, detailUrl };
+    return { id: entry.key, name: entry.name, cover: entry.cover, detailUrl: `${JAVBUS_BASE}${entry.path}` };
   });
 }
 
@@ -230,7 +232,7 @@ export interface ActressDetailData {
 function parseStarWindowMax(html: string, starId: string): number {
   const escaped = starId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(
-    `href="(?:https?:\\/\\/www\\.javbus\\.com)?\\/star\\/${escaped}\\/(\\d+)"`,
+    `href="(?:https?:\\/\\/www\\.javbus\\.com)?\\/(?:uncensored\\/)?star\\/${escaped}\\/(\\d+)"`,
     'gi'
   );
   let max = 0;
@@ -244,9 +246,9 @@ function parseStarWindowMax(html: string, starId: string): number {
 
 /** 同名条目优先，其次退回列表第一条（JavBus 搜索按相关度排序） */
 function pickActressEntry(
-  list: Array<{ key: string; name: string; cover?: string }>,
+  list: ActressListEntry[],
   candidates: string[]
-) {
+): ActressListEntry {
   const keys = new Set(candidates.map(actressNameKey));
   return list.find((entry) => keys.has(actressNameKey(entry.name))) ?? list[0];
 }
@@ -288,7 +290,7 @@ export async function fetchActressDetail(
   }
 
   const entry = pickActressEntry(list, candidates);
-  const detailUrl = `${JAVBUS_BASE}/star/${entry.key}`;
+  const detailUrl = `${JAVBUS_BASE}${entry.path}`;
   const targetUrl = page > 1 ? `${detailUrl}/${page}` : detailUrl;
   const html = await getHtml(targetUrl, 15000);
 
@@ -332,7 +334,7 @@ export async function fetchActressDetail(
 async function fallbackActressDetail(
   keyword: string,
   normalized: string,
-  entry: { key: string; name: string; cover?: string }
+  entry: { key: string; name: string; cover?: string; path: string }
 ): Promise<ActressDetailData> {
   let works: JavItem[] = [];
   try {
@@ -350,7 +352,7 @@ async function fallbackActressDetail(
       id: entry.key,
       name: entry.name,
       cover: entry.cover,
-      detailUrl: `${JAVBUS_BASE}/star/${entry.key}`,
+      detailUrl: `${JAVBUS_BASE}${entry.path}`,
     };
   }
 
@@ -359,7 +361,7 @@ async function fallbackActressDetail(
       id: entry.key,
       name: entry.name,
       cover: entry.cover,
-      detailUrl: `${JAVBUS_BASE}/star/${entry.key}`,
+      detailUrl: `${JAVBUS_BASE}${entry.path}`,
     },
     works,
     page: 1,

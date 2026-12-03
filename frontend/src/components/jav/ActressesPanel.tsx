@@ -60,8 +60,9 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
     setAllPage(1);
   }, [tab]);
   useEffect(() => {
+    if (!allQuery.data) return;
     if (allPage > allTotalPages) setAllPage(allTotalPages);
-  }, [allPage, allTotalPages]);
+  }, [allPage, allTotalPages, allQuery.data]);
 
   const renderRow = (actress: ActressRowData, rank: number, worksKey: 'works' | 'totalWorks') => {
     const active = activeName === actress.name;
