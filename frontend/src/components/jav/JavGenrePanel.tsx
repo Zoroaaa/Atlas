@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
+/**
+ * JAV 标签面板：个人推荐标签与全部标签双 tab，点标签在原地展开作品。
+ *
+ * 推荐标签来自收藏/历史画像；全部标签来自本地库聚合，按作品数倒序分页。
+ * layout=page 时作为独立页面渲染，不套面板外壳。
+ */
+import React, { useEffect, useState } from 'react';
 import { Tags, RefreshCw, Loader2, ChevronDown, ChevronRight, Film } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores';
-import { useGenreRecommendations, useGenreWorks } from '@/hooks';
+import { useGenreRecommendations, useGenreWorks, useJavTagStats } from '@/hooks';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import {
   PanelSection,
@@ -12,16 +18,22 @@ import {
   Chip,
   CountBadge,
   IconAction,
+  Segmented,
+  Pagination,
 } from '@/components/workbench';
 import { Tooltip } from '@/components/ui';
 import { pageActionClass } from './JavRankingsPanel';
-import type { GenreRecTag } from '@/types';
+import type { GenreRecTag, JavTagStat } from '@/types';
+import { JAV_TAGS_PAGE_SIZE } from '@/types';
 
 interface JavGenrePanelProps {
   onCodeClick: (code: string) => void;
   /** page：作为独立页面内容渲染，不显示折叠头与面板外壳 */
   layout?: 'panel' | 'page';
 }
+
+type GenreTab = 'recommend' | 'all';
+type ActiveTag = Pick<GenreRecTag, 'key' | 'name' | 'section'>;
 
 function SkeletonCard() {
   return (
@@ -32,40 +44,84 @@ function SkeletonCard() {
   );
 }
 
-function TagSkeleton() {
+/** 标签卡：固定最小高度，避免长短标签挤压成参差不齐的小块 */
+const TagCard: React.FC<{
+  name: string;
+  meta: string;
+  active: boolean;
+  onClick: () => void;
+}> = ({ name, meta, active, onClick }) => (
+  <button
+    type="button"
+    aria-pressed={active}
+    onClick={onClick}
+    className={clsx(
+      'flex min-h-[72px] flex-col justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+      active
+        ? 'border-primary-500 bg-primary-50/70 ring-1 ring-primary-500 dark:border-primary-400 dark:bg-primary-500/10'
+        : 'border-surface-200 bg-white hover:border-primary-300 hover:bg-surface-50 dark:border-surface-800 dark:bg-surface-900/40 dark:hover:border-primary-500/60 dark:hover:bg-surface-800/60'
+    )}
+  >
+    <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-surface-800 dark:text-surface-100">
+      {name}
+    </span>
+    <span className="type-micro font-medium text-surface-400">{meta}</span>
+  </button>
+);
+
+function TagGridSkeleton({ count }: { count: number }) {
   return (
-    <div className="flex flex-wrap gap-1.5" aria-hidden="true">
-      {Array.from({ length: 10 }).map((_, index) => (
-        <div
-          key={index}
-          className="skeleton h-5 rounded-md"
-          style={{ width: `${52 + (index % 4) * 16}px` }}
-        />
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" aria-hidden="true">
+      {Array.from({ length: count }).map((_, index) => (
+        <div key={index} className="skeleton min-h-[72px] rounded-xl" />
       ))}
     </div>
   );
 }
 
+const tagGridClass = 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+
 export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layout = 'panel' }) => {
   const { t } = useTranslation(['jav']);
   const { isAuthenticated } = useAuthStore();
   const [expanded, setExpanded] = useState(true);
-  const [activeTag, setActiveTag] = useState<GenreRecTag | null>(null);
+  const [tab, setTab] = useState<GenreTab>('recommend');
+  const [tagPage, setTagPage] = useState(1);
+  const [activeTag, setActiveTag] = useState<ActiveTag | null>(null);
 
   const tagsQuery = useGenreRecommendations();
+  const allTagsQuery = useJavTagStats(tagPage, tab === 'all');
   const worksQuery = useGenreWorks(activeTag?.key ?? null);
+
+  // 切换 tab 时清空选择与分页，避免把推荐标签的作品区带到全部标签下
+  useEffect(() => {
+    setTagPage(1);
+    setActiveTag(null);
+  }, [tab]);
+
+  const recommendedTags = tagsQuery.data?.tags ?? [];
+  const allTags = allTagsQuery.data?.items ?? [];
+  const allTotal = allTagsQuery.data?.total ?? 0;
+  const totalTagPages = Math.max(1, Math.ceil(allTotal / JAV_TAGS_PAGE_SIZE));
+  const isNewUser = tagsQuery.data?.isNewUser ?? false;
+
+  // 全部标签数据变短导致页码越界时收敛到最后一页
+  useEffect(() => {
+    if (tagPage > totalTagPages) setTagPage(totalTagPages);
+  }, [tagPage, totalTagPages]);
 
   if (!isAuthenticated) return null;
 
-  const tags = tagsQuery.data?.tags ?? [];
-  const isNewUser = tagsQuery.data?.isNewUser ?? false;
-
-  // 词典为空 / 同步失败 / 接口失败：整栏不渲染，不留空壳
-  if (tags.length === 0 && (tagsQuery.isError || !tagsQuery.isLoading)) return null;
+  // 推荐词典为空 / 同步失败 / 接口失败：推荐 tab 不渲染空壳，但仍允许切到全部标签
+  if (tab === 'recommend' && recommendedTags.length === 0 && (tagsQuery.isError || !tagsQuery.isLoading)) return null;
 
   const handleRefreshTags = () => {
     setActiveTag(null);
     tagsQuery.refresh();
+  };
+
+  const toggleTag = (tag: ActiveTag) => {
+    setActiveTag((prev) => (prev?.key === tag.key ? null : tag));
   };
 
   const works = worksQuery.data;
@@ -73,47 +129,85 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
 
   const content = (
     <div className={clsx(layout === 'page' ? '' : 'px-4 pb-4 sm:px-5 sm:pb-5')}>
-      {tagsQuery.isLoading ? (
-        <TagSkeleton />
-      ) : (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('jav:genreRec.title')}>
-          {tags.map((tag) => {
-            const active = activeTag?.key === tag.key;
-            return (
-              <button
-                key={tag.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setActiveTag((prev) => (prev?.key === tag.key ? null : tag))}
-                className="rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-              >
-                <Chip
-                  tone={active ? 'primary' : 'neutral'}
-                  size="sm"
-                  className={clsx(active && 'ring-1 ring-primary-500')}
-                >
-                  {tag.name}
-                  {tag.source === 'personal' ? (
-                    <span className={clsx('text-[9px]', active ? 'opacity-80' : 'opacity-60')}>
-                      {t('jav:genreRec.badgeFrequent')}
-                    </span>
-                  ) : null}
-                </Chip>
-              </button>
-            );
-          })}
-          <span className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleRefreshTags}
-              disabled={tagsQuery.isFetching}
-              className={pageActionClass}
-            >
-              {tagsQuery.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              {t('jav:genreRec.refreshTags')}
-            </button>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Segmented
+          value={tab}
+          onChange={(value) => setTab(value as GenreTab)}
+          ariaLabel={t('jav:genreRec.tabRecommend')}
+          options={[
+            { value: 'recommend', label: t('jav:genreRec.tabRecommend') },
+            { value: 'all', label: t('jav:genreRec.tabAll') },
+          ]}
+        />
+        {tab === 'recommend' ? (
+          <button
+            type="button"
+            onClick={handleRefreshTags}
+            disabled={tagsQuery.isFetching}
+            className={clsx('ml-auto', pageActionClass)}
+          >
+            {tagsQuery.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {t('jav:genreRec.refreshTags')}
+          </button>
+        ) : (
+          <span className="ml-auto type-micro text-surface-400">
+            {allTotal > 0 ? t('jav:genreRec.totalTags', { count: allTotal }) : null}
           </span>
-        </div>
+        )}
+      </div>
+
+      {tab === 'recommend' ? (
+        tagsQuery.isLoading ? (
+          <TagGridSkeleton count={10} />
+        ) : (
+          <div className={tagGridClass} role="group" aria-label={t('jav:genreRec.title')}>
+            {recommendedTags.map((tag) => (
+              <TagCard
+                key={tag.key}
+                name={tag.name}
+                active={activeTag?.key === tag.key}
+                meta={tag.source === 'personal' ? t('jav:genreRec.badgeFrequent') : t('jav:genreRec.introRandom')}
+                onClick={() => toggleTag(tag)}
+              />
+            ))}
+          </div>
+        )
+      ) : allTagsQuery.isLoading ? (
+        <TagGridSkeleton count={12} />
+      ) : allTagsQuery.isError ? (
+        <p className="type-meta py-4 text-center">
+          <button
+            type="button"
+            onClick={() => void allTagsQuery.refetch()}
+            className="text-primary-600 hover:underline dark:text-primary-300"
+          >
+            {t('jav:genreRec.retry')}
+          </button>
+        </p>
+      ) : allTags.length === 0 ? (
+        <p className="type-meta py-4 text-center">{t('jav:genreRec.allTagsEmpty')}</p>
+      ) : (
+        <>
+          <div className={tagGridClass}>
+            {allTags.map((tag: JavTagStat) => (
+              <TagCard
+                key={tag.key}
+                name={tag.name}
+                active={activeTag?.key === tag.key}
+                meta={t('jav:genreRec.worksCount', { count: tag.works })}
+                onClick={() => toggleTag(tag)}
+              />
+            ))}
+          </div>
+          <Pagination
+            page={tagPage}
+            totalPages={totalTagPages}
+            onChange={setTagPage}
+            prevLabel={t('jav:genreRec.prevPage')}
+            nextLabel={t('jav:genreRec.nextPage')}
+            totalLabel={t('jav:genreRec.totalTags', { count: allTotal })}
+          />
+        </>
       )}
 
       {activeTag ? (
@@ -180,6 +274,8 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
     </div>
   );
 
+  const headerCount = tab === 'recommend' ? recommendedTags.length : allTotal;
+
   if (layout === 'page') {
     return <div>{content}</div>;
   }
@@ -189,7 +285,7 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
       <PanelHeader
         icon={<Tags className="h-4 w-4" />}
         title={t('jav:genreRec.title')}
-        count={tags.length > 0 ? <CountBadge>{tags.length}</CountBadge> : undefined}
+        count={headerCount > 0 ? <CountBadge>{headerCount}</CountBadge> : undefined}
         info={
           <Tooltip
             content={isNewUser ? t('jav:genreRec.introRandom') : t('jav:genreRec.intro')}
@@ -201,14 +297,16 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
         ariaControls="main-jav-genres"
         actions={
           <>
-            <IconAction
-              icon={tagsQuery.isFetching
-                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                : <RefreshCw className="h-3.5 w-3.5" />}
-              label={t('jav:genreRec.refreshTags')}
-              onClick={handleRefreshTags}
-              disabled={tagsQuery.isFetching}
-            />
+            {tab === 'recommend' ? (
+              <IconAction
+                icon={tagsQuery.isFetching
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <RefreshCw className="h-3.5 w-3.5" />}
+                label={t('jav:genreRec.refreshTags')}
+                onClick={handleRefreshTags}
+                disabled={tagsQuery.isFetching}
+              />
+            ) : null}
             {expanded
               ? <ChevronDown className="h-4 w-4 text-surface-400" />
               : <ChevronRight className="h-4 w-4 text-surface-400" />}

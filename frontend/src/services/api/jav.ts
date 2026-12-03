@@ -1,5 +1,15 @@
 import { apiClient } from './client';
-import type { GenreRecommendationResult, GenreWorksResult } from '@/types';
+import type {
+  ActressDetailResult,
+  ActressLibraryResult,
+  GenreRecommendationResult,
+  GenreWorksResult,
+  JavRankingArchiveCycle,
+  JavRankingArchiveEntries,
+  JavRankingPeriod,
+  JavRankingSection,
+  JavTagListResult,
+} from '@/types';
 
 export interface JavApiResponse<T> {
   success: boolean;
@@ -44,5 +54,48 @@ export const javApi = {
       query.set('prevPage', String(params.prevPage));
     }
     return apiClient.get<JavApiResponse<GenreWorksResult>>(`/jav/genre-works?${query.toString()}`);
+  },
+
+  /** 周榜/月榜历史终榜期次 */
+  rankingArchive: async (params: {
+    listType: JavRankingPeriod;
+    section: JavRankingSection;
+  }): Promise<JavApiResponse<{ items: JavRankingArchiveCycle[]; total: number }>> => {
+    const query = new URLSearchParams({
+      listType: params.listType,
+      section: params.section,
+      _t: String(Date.now()),
+    });
+    return apiClient.get<JavApiResponse<{ items: JavRankingArchiveCycle[]; total: number }>>(
+      `/jav/rankings/archive?${query.toString()}`
+    );
+  },
+
+  /** 某期历史终榜的完整条目 */
+  rankingArchiveEntries: async (snapshotKey: string): Promise<JavApiResponse<JavRankingArchiveEntries>> => {
+    return apiClient.get<JavApiResponse<JavRankingArchiveEntries>>(
+      `/jav/rankings/archive/entries?snapshotKey=${encodeURIComponent(snapshotKey)}`
+    );
+  },
+
+  /** 全部 JAV 标签：按本地库作品数倒序分页 */
+  genreList: async (page = 1, pageSize = 24): Promise<JavApiResponse<JavTagListResult>> => {
+    return apiClient.get<JavApiResponse<JavTagListResult>>(
+      `/jav/genre-list?page=${page}&pageSize=${pageSize}`
+    );
+  },
+
+  /** 全部女优：按本地库作品数倒序分页 */
+  actressesAll: async (page = 1, pageSize = 30): Promise<JavApiResponse<ActressLibraryResult>> => {
+    return apiClient.get<JavApiResponse<ActressLibraryResult>>(
+      `/jav/actresses/all?page=${page}&pageSize=${pageSize}`
+    );
+  },
+
+  /** 女优详情展开：资料（第 1 页）+ 指定页作品，作品会异步写入本地库 */
+  actressDetail: async (name: string, page = 1): Promise<JavApiResponse<ActressDetailResult>> => {
+    return apiClient.get<JavApiResponse<ActressDetailResult>>(
+      `/jav/actress-detail?name=${encodeURIComponent(name)}&page=${page}`
+    );
   },
 };

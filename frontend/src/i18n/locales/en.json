@@ -2420,10 +2420,10 @@
         },
         "descriptions": {
           "recommend": "Generated from your favorites and searches",
-          "rankings": "JavDB weekly and monthly rankings by popularity",
+          "rankings": "JavDB weekly and monthly rankings, with final history",
           "top250": "All-time ranking with year filters",
-          "genres": "Browse works by genre tags",
-          "actresses": "Popular actresses right now"
+          "genres": "Recommended and all tags, browse by genre",
+          "actresses": "Trending and all actresses, expand works in place"
         }
       },
       "viewMore": "More",
@@ -2903,7 +2903,13 @@
       "emptyMonthly": "This month's ranking is syncing; it usually updates early each morning",
       "emptyWeekly": "This week's ranking is syncing; it usually updates early each morning",
       "footerHint": "Click a row to search the code",
-      "updatedAt": "Updated {{time}}"
+      "updatedAt": "Updated {{time}}",
+      "tabLatest": "Latest",
+      "tabHistory": "Final history",
+      "historySelectLabel": "Select a past period",
+      "historyMeta": "Final snapshot · updated {{time}}",
+      "historyTotal": "{{count}} final snapshots",
+      "historyEmpty": "No historical final rankings yet"
     },
     "top250": {
       "title": "TOP250",
@@ -2948,7 +2954,14 @@
       "badgeFavorited": "Favorited",
       "empty": "No works yet",
       "retry": "Retry",
-      "noMore": "No more"
+      "noMore": "No more",
+      "tabRecommend": "For you",
+      "tabAll": "All tags",
+      "allTagsEmpty": "No tags yet",
+      "worksCount": "{{count}} works",
+      "totalTags": "{{count}} tags",
+      "prevPage": "Previous",
+      "nextPage": "Next"
     },
     "panelInfo": {
       "show": "View description"
@@ -2960,7 +2973,23 @@
       "followers": "{{count}} followers",
       "works": "{{count}} ranked works",
       "viewWorksTitle": "View works by {{name}}",
-      "footerHint": "Ranked by works on the four charts (weekly/monthly × censored/uncensored) plus follower count; click to search the actress"
+      "footerHint": "Ranked by works on the four charts (weekly/monthly × censored/uncensored) plus follower count; click an actress to expand her works in place",
+      "tabHot": "Trending",
+      "tabAll": "All actresses",
+      "allLoading": "Loading all actresses...",
+      "allEmpty": "No actresses yet",
+      "empty": "No trending actresses yet",
+      "expandWorks": "Expand works by {{name}}",
+      "collapseWorks": "Collapse works by {{name}}",
+      "worksTitle": "Her works",
+      "refreshWorks": "New batch",
+      "worksEmpty": "No works for this actress",
+      "worksFailed": "Failed to load works: {{message}}",
+      "javbusStar": "JavBus profile",
+      "prevPage": "Previous",
+      "nextPage": "Next",
+      "totalActresses": "{{count}} actresses",
+      "retry": "Retry"
     },
     "actressResults": {
       "searchFailed": "Actress search failed: {{message}}",
@@ -4486,10 +4515,11 @@
       },
       "jav-rankings": {
         "title": "Recently Hot",
-        "summary": "Recently Hot groups weekly / monthly rankings by censored / uncensored, syncs from JavDB, and shows the update time.",
+        "summary": "Recently Hot groups weekly / monthly rankings by censored / uncensored, syncs from JavDB, and lets you view historical final snapshots.",
         "features": [
           "Two periods (monthly, weekly) times two types (censored, uncensored) make four rankings, 15 items per page.",
           "Shows rank, NEW or up/down markers, cover, title, and code; covers can be enlarged.",
+          "Switch to “Final history” to review past final lists by week or month; pick a period from the dropdown and page through as usual.",
           "The page header shows the data source and update time, with a manual refresh.",
           "Clicking an item opens the local library detail card."
         ],
@@ -4497,10 +4527,12 @@
           "Open Discover → Recently Hot.",
           "Pick monthly or weekly, then censored or uncensored.",
           "Click an item to view the work; use the pagination for more.",
+          "To look back, switch to “Final history” and choose a period from the dropdown.",
           "If the data looks stale, refresh or wait for the next early-morning sync."
         ],
         "caveats": [
           "Rankings sync from third-party data, usually early each morning, and may be briefly empty right after a sync.",
+          "Final history only keeps the last snapshot of each completed period; a period still in progress does not appear there.",
           "Ranks reflect popularity on the source site, not ratings on Atlas.",
           "A failed ranking load does not affect normal search; try refreshing later."
         ]
@@ -4530,45 +4562,50 @@
       },
       "genres": {
         "title": "Browsing by tag",
-        "summary": "The Tags page recommends genre tags from your favorites and search habits, and opening a tag browses similar works. It requires signing in.",
+        "summary": "The Tags page offers “For you” and “All tags” tabs, and opening a tag browses similar works in place. It requires signing in.",
         "features": [
-          "Recommended tags come from favorites and search history; “Frequent” marks tags you keep returning to.",
+          "“For you” randomly picks tags from your favorites and search history; “Frequent” marks tags you have engaged with.",
           "New accounts with no activity get a random batch of tags so the page is never empty.",
+          "“All tags” sorts by local library work count and shows the count on each card, with pagination.",
           "Clicking a tag expands its work grid in place; click again to collapse it.",
           "Work cards show code, title, date, and a “Favorited” badge, and open the local library detail card.",
           "“New tag batch” and “New work batch” load more; each tag loads at most 30 batches and then reports “No more”."
         ],
         "steps": [
           "Sign in and open Discover → Tags.",
+          "The recommended tags appear first; switch to “All tags” to browse the whole library.",
           "Click a tag to view its works.",
           "If the results are not enough, click refresh above the grid for another batch.",
           "Click “New tag batch” to change direction."
         ],
         "caveats": [
           "The tag bar is not rendered when signed out.",
-          "Tag order changes with your activity, so the same account may see a different order at different times.",
+          "Recommended tags are re-picked on every refresh, so the order and contents may change.",
+          "All tags only count works already saved in the local library, so the counts depend on indexing progress.",
           "Tag works come from third-party sources, so the count depends on what they index."
         ]
       },
       "trending-actresses": {
         "title": "Trending actresses",
-        "summary": "The trending actress list ranks by works on the four rankings plus follower count, and shows avatars for the most followed actresses on the site.",
+        "summary": "The Actresses page offers “Trending” and “All actresses” tabs; clicking an actress expands her profile and works in place instead of jumping to search.",
         "features": [
-          "Each actress shows rank, avatar, name, follower count, and ranked-work count.",
-          "You can follow or unfollow directly from the card.",
-          "Clicking a name starts an actress-mode search for her works.",
-          "You can refresh it; with no data or a failed request the block is hidden."
+          "The trending list ranks by works on the four rankings plus follower count, and shows avatars for the most followed actresses on the site.",
+          "“All actresses” sorts by local library work count and supports pagination.",
+          "Clicking an actress expands her profile and work grid in place, with pagination; click again or close to collapse.",
+          "Works fetched while expanding are saved to the local library: existing records are never overwritten, only source attribution is added.",
+          "You can follow or unfollow directly from each row.",
+          "You can refresh it; empty data or failures show an empty state or error message."
         ],
         "steps": [
           "Open Discover → Actresses.",
-          "Browse the ranking and follow actresses you care about.",
-          "Click a name to open her works in search results.",
-          "Check the Dashboard follow feed later for new and upcoming releases."
+          "Browse “Trending” or “All actresses”, paging for more.",
+          "Click an actress to expand her works, then click a work card to open the local library detail.",
+          "Use the follow button to subscribe, then check the Dashboard follow feed for new and upcoming releases."
         ],
         "caveats": [
           "Ranking uses “ranked works × 5 plus followers × 2” and changes over time.",
-          "You can follow up to 100 entities.",
-          "Browsing works without signing in, but following requires an account."
+          "Expanded profiles and works come from JavBus; if the source is unavailable, a load error is shown.",
+          "You can follow up to 100 entities; browsing is open, but following requires signing in."
         ]
       },
       "search-basics": {

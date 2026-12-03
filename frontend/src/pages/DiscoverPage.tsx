@@ -133,7 +133,7 @@ export const DiscoverPage: React.FC = () => {
             {section === 'rankings' ? <JavRankingsPanel layout="page" onCodeClick={openDetail} /> : null}
             {section === 'top250' ? <JavTop250Panel layout="page" onCodeClick={openDetail} /> : null}
             {section === 'genres' ? <JavGenrePanel layout="page" onCodeClick={openDetail} /> : null}
-            {section === 'actresses' ? <ActressesPanel layout="page" onActressClick={goActress} /> : null}
+            {section === 'actresses' ? <ActressesPanel layout="page" onCodeClick={openDetail} /> : null}
           </div>
         </main>
       </div>

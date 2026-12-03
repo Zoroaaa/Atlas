@@ -1,91 +1,213 @@
-import React, { useState } from 'react';
-import { RefreshCw, Loader2, ChevronDown, ChevronRight, Flame } from 'lucide-react';
+/**
+ * 女优面板：热门女优 / 全部女优双 tab，点击女优原地展开作品，不再跳转搜索。
+ *
+ * 热门榜来自站内热度聚合；全部女优来自本地库 actors 聚合，按作品数倒序分页。
+ * layout=page 时作为独立页面渲染，不套面板外壳。
+ */
+import React, { useEffect, useState } from 'react';
+import { RefreshCw, Loader2, ChevronDown, ChevronRight, Flame, Users } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { useActresses } from '@/hooks';
-import { JAV_ACTRESSES_DISPLAY } from '@/types';
+import { useActresses, useAllActresses } from '@/hooks';
+import { JAV_ACTRESSES_DISPLAY, JAV_ACTRESSES_PAGE_SIZE } from '@/types';
 import { FollowButton } from '@/components/follow/FollowButton';
-import { PanelSection, PanelHeader, IconAction, CountBadge } from '@/components/workbench';
+import {
+  PanelSection,
+  PanelHeader,
+  IconAction,
+  CountBadge,
+  Segmented,
+  Pagination,
+} from '@/components/workbench';
 import { Tooltip, ProxyImage } from '@/components/ui';
 import { normalizeImageUrl } from '@/utils/imageProxy';
 import { pageActionClass } from './JavRankingsPanel';
+import { ActressDetailPanel } from './ActressDetailPanel';
 
 interface ActressesPanelProps {
-  onActressClick: (name: string) => void;
+  onCodeClick: (code: string) => void;
   /** page：作为独立页面内容渲染，不显示折叠头与面板外壳 */
   layout?: 'panel' | 'page';
 }
 
-export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onActressClick, layout = 'panel' }) => {
+interface ActressRowData {
+  name: string;
+  cover?: string;
+  works: number;
+  followers?: number;
+}
+
+const listClass = 'grid gap-x-6 sm:grid-cols-2';
+
+export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, layout = 'panel' }) => {
   const { t } = useTranslation(['jav']);
-  const { data, isLoading, error, refresh } = useActresses();
+  const [tab, setTab] = useState<'hot' | 'all'>('hot');
   const [expanded, setExpanded] = useState(true);
+  const [activeName, setActiveName] = useState<string | null>(null);
+  const [allPage, setAllPage] = useState(1);
 
-  const items = (data?.items ?? []).slice(0, JAV_ACTRESSES_DISPLAY);
-  if (!isLoading && (error || items.length === 0)) return null;
+  const hotQuery = useActresses();
+  const allQuery = useAllActresses(allPage, tab === 'all');
 
-  const body = isLoading ? (
+  const hotItems = (hotQuery.data?.items ?? []).slice(0, JAV_ACTRESSES_DISPLAY);
+  const allItems = allQuery.data?.items ?? [];
+  const allTotal = allQuery.data?.total ?? 0;
+  const allTotalPages = Math.max(1, Math.ceil(allTotal / JAV_ACTRESSES_PAGE_SIZE));
+
+  // 切换 tab 时收起展开区并回到第一页
+  useEffect(() => {
+    setActiveName(null);
+    setAllPage(1);
+  }, [tab]);
+  useEffect(() => {
+    if (allPage > allTotalPages) setAllPage(allTotalPages);
+  }, [allPage, allTotalPages]);
+
+  const renderRow = (actress: ActressRowData, rank: number) => {
+    const active = activeName === actress.name;
+    return (
+      <div
+        key={actress.name}
+        className={clsx(
+          'flex items-center gap-2.5 border-b border-surface-100 py-2.5 dark:border-surface-800/70',
+          active && 'bg-primary-50/40 dark:bg-primary-500/5'
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveName(active ? null : actress.name)}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          title={t('jav:actresses.expandWorks', { name: actress.name })}
+          aria-expanded={active}
+        >
+          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-100 text-[13px] font-semibold text-surface-500 dark:bg-surface-800 dark:text-surface-300">
+            <span aria-hidden="true">{actress.name.trim().charAt(0) || rank}</span>
+            {actress.cover ? (
+              <ProxyImage
+                src={normalizeImageUrl(actress.cover)}
+                alt=""
+                loading="lazy"
+                zoomable={false}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            ) : null}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold text-surface-800 dark:text-surface-200">
+              {actress.name}
+            </span>
+            <span className="type-micro mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-surface-500">
+              <span className="tabular-nums text-surface-400">#{rank}</span>
+              {typeof actress.followers === 'number' ? (
+                <span className="whitespace-nowrap">{t('jav:actresses.followers', { count: actress.followers })}</span>
+              ) : null}
+              <span className="whitespace-nowrap">{t('jav:actresses.works', { count: actress.works })}</span>
+            </span>
+          </span>
+          <ChevronDown
+            className={clsx('h-4 w-4 shrink-0 text-surface-400 transition-transform', active && 'rotate-180')}
+          />
+        </button>
+        <FollowButton name={actress.name} avatar={actress.cover} variant="icon" className="shrink-0" />
+      </div>
+    );
+  };
+
+  const hotBody = hotQuery.isLoading ? (
     <div className="flex h-32 flex-col items-center justify-center gap-2 text-surface-400">
       <Loader2 className="h-5 w-5 animate-spin text-primary-500" />
       <p className="type-micro">{t('jav:actresses.loadingActresses')}</p>
     </div>
+  ) : hotQuery.error ? (
+    <p className="type-meta py-4 text-center">{String(hotQuery.error)}</p>
+  ) : hotItems.length === 0 ? (
+    <p className="type-meta py-4 text-center">{t('jav:actresses.empty')}</p>
   ) : (
-    <div className={clsx('divide-y divide-surface-100 dark:divide-surface-800/70', layout === 'page' && 'sm:grid sm:grid-cols-2 sm:gap-x-6 sm:divide-y-0 lg:grid-cols-4')}>
-      {items.map((actress, index) => (
-        <div key={actress.name} className={clsx('flex items-center gap-2.5 py-2.5', layout === 'page' && 'border-b border-surface-100 dark:border-surface-800/70')}>
-          <button
-            type="button"
-            onClick={() => onActressClick(actress.name)}
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-            title={t('jav:actresses.viewWorksTitle', { name: actress.name })}
-          >
-            {/* 头像统一走 proxy-image：R2 命中直接出图，未命中回源并异步写入 R2；失败时保留首字母占位 */}
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-100 text-[13px] font-semibold text-surface-500 dark:bg-surface-800 dark:text-surface-300">
-              <span aria-hidden="true">{actress.name.trim().charAt(0) || index + 1}</span>
-              {actress.cover ? (
-                <ProxyImage
-                  src={normalizeImageUrl(actress.cover)}
-                  alt=""
-                  loading="lazy"
-                  zoomable={false}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              ) : null}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-surface-800 dark:text-surface-200">
-                {actress.name}
-              </span>
-              <span className="type-micro mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-surface-500">
-                <span className="tabular-nums text-surface-400">#{index + 1}</span>
-                <span className="whitespace-nowrap">{t('jav:actresses.followers', { count: actress.followers })}</span>
-                <span className="whitespace-nowrap">{t('jav:actresses.works', { count: actress.works })}</span>
-              </span>
-            </span>
-          </button>
-          <FollowButton name={actress.name} avatar={actress.cover} variant="icon" className="shrink-0" />
-        </div>
-      ))}
+    <div className={listClass}>
+      {hotItems.map((actress, index) => renderRow(actress, index + 1))}
     </div>
   );
 
-  if (layout === 'page') {
-    return (
-      <div>
-        <div className="flex items-center justify-end pb-4">
+  const allBody = allQuery.isLoading ? (
+    <div className="flex h-32 flex-col items-center justify-center gap-2 text-surface-400">
+      <Loader2 className="h-5 w-5 animate-spin text-primary-500" />
+      <p className="type-micro">{t('jav:actresses.allLoading')}</p>
+    </div>
+  ) : allQuery.error ? (
+    <p className="type-meta py-4 text-center">
+      <button
+        type="button"
+        onClick={() => void allQuery.refetch()}
+        className="text-primary-600 hover:underline dark:text-primary-300"
+      >
+        {t('jav:actresses.retry')}
+      </button>
+    </p>
+  ) : allItems.length === 0 ? (
+    <p className="type-meta py-4 text-center">{t('jav:actresses.allEmpty')}</p>
+  ) : (
+    <>
+      <div className={listClass}>
+        {allItems.map((actress, index) =>
+          renderRow(actress, (allPage - 1) * JAV_ACTRESSES_PAGE_SIZE + index + 1)
+        )}
+      </div>
+      <Pagination
+        page={allPage}
+        totalPages={allTotalPages}
+        onChange={setAllPage}
+        prevLabel={t('jav:actresses.prevPage')}
+        nextLabel={t('jav:actresses.nextPage')}
+        totalLabel={t('jav:actresses.totalActresses', { count: allTotal })}
+      />
+    </>
+  );
+
+  const content = (
+    <div className={clsx(layout === 'page' ? '' : 'px-4 pb-4 sm:px-5 sm:pb-5')}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Segmented
+          value={tab}
+          onChange={(value) => setTab(value as 'hot' | 'all')}
+          ariaLabel={t('jav:actresses.tabHot')}
+          options={[
+            { value: 'hot', label: t('jav:actresses.tabHot') },
+            { value: 'all', label: t('jav:actresses.tabAll') },
+          ]}
+        />
+        {tab === 'hot' ? (
           <button
             type="button"
-            onClick={refresh}
-            disabled={isLoading}
-            className={pageActionClass}
+            onClick={hotQuery.refresh}
+            disabled={hotQuery.isLoading}
+            className={clsx('ml-auto', pageActionClass)}
           >
-            <RefreshCw className={clsx('h-3.5 w-3.5', isLoading && 'animate-spin')} />
+            <RefreshCw className={clsx('h-3.5 w-3.5', hotQuery.isLoading && 'animate-spin')} />
             {t('jav:actresses.refresh')}
           </button>
-        </div>
-        {body}
+        ) : (
+          <span className="ml-auto type-micro text-surface-400">
+            {allTotal > 0 ? t('jav:actresses.totalActresses', { count: allTotal }) : null}
+          </span>
+        )}
       </div>
-    );
+
+      {tab === 'hot' ? hotBody : allBody}
+
+      {activeName ? (
+        <ActressDetailPanel
+          name={activeName}
+          onCodeClick={onCodeClick}
+          onClose={() => setActiveName(null)}
+        />
+      ) : null}
+    </div>
+  );
+
+  const headerCount = tab === 'hot' ? hotItems.length : allTotal;
+
+  if (layout === 'page') {
+    return <div>{content}</div>;
   }
 
   return (
@@ -93,7 +215,7 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onActressClick, 
       <PanelHeader
         icon={<Flame className="h-4 w-4 text-accent-500" />}
         title={t('jav:actresses.title')}
-        count={items.length > 0 ? <CountBadge>{items.length}</CountBadge> : undefined}
+        count={headerCount > 0 ? <CountBadge>{headerCount}</CountBadge> : undefined}
         info={
           <Tooltip
             content={t('jav:actresses.footerHint')}
@@ -105,22 +227,20 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onActressClick, 
         ariaControls="main-actresses"
         actions={
           <>
-            <IconAction
-              icon={<RefreshCw className={clsx('h-3.5 w-3.5', isLoading && 'animate-spin')} />}
-              label={t('jav:actresses.refresh')}
-              onClick={refresh}
-              disabled={isLoading}
-            />
+            {tab === 'hot' ? (
+              <IconAction
+                icon={<RefreshCw className={clsx('h-3.5 w-3.5', hotQuery.isLoading && 'animate-spin')} />}
+                label={t('jav:actresses.refresh')}
+                onClick={hotQuery.refresh}
+                disabled={hotQuery.isLoading}
+              />
+            ) : <Users className="h-3.5 w-3.5 text-surface-400" />}
             {expanded ? <ChevronDown className="h-4 w-4 text-surface-400" /> : <ChevronRight className="h-4 w-4 text-surface-400" />}
           </>
         }
       />
 
-      {expanded ? (
-        <div id="main-actresses" className="px-4 pb-4 sm:px-5 sm:pb-5">
-          {body}
-        </div>
-      ) : null}
+      {expanded ? <div id="main-actresses">{content}</div> : null}
     </PanelSection>
   );
 };

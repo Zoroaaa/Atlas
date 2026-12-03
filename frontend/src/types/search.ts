@@ -134,6 +134,16 @@ export interface ActressProfile {
   detailUrl: string;
 }
 
+/** 女优详情展开结果：资料只在第 1 页返回，翻页沿用 */
+export interface ActressDetailResult {
+  profile?: ActressProfile;
+  works: import('./jav').JavItem[];
+  page: number;
+  maxPage: number;
+  hasMore: boolean;
+  normalizedKeyword: string;
+}
+
 /** 统一资源类型（归组用，合并各源资源） */
 export interface AnimeUnifiedResource {
   source: 'nyaa' | 'mikan' | 'animetosho' | 'dmhy';

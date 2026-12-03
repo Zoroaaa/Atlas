@@ -36,6 +36,32 @@ export interface JavRankings {
   source: 'javdb';
 }
 
+// ── 历史终榜 ───────────────────────────────────────────────────────────
+
+export interface JavRankingArchiveCycle {
+  snapshotKey: string;
+  /** 周期标识，如 week:2026-W48 / month:2026-11 */
+  cycleKey: string;
+  snapshotAt: number;
+  itemCount: number;
+}
+
+export interface JavRankingArchiveEntry {
+  code: string;
+  title: string;
+  cover?: string;
+  rank: number;
+  score?: string;
+  url?: string;
+}
+
+export interface JavRankingArchiveEntries {
+  snapshot: JavRankingArchiveCycle;
+  items: JavRankingArchiveEntry[];
+  total: number;
+}
+
+
 // ── 热门女优 ───────────────────────────────────────────────────────────
 
 export interface HotActressItem {
@@ -101,6 +127,43 @@ export const JAV_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 export const ACTRESSES_CACHE_KEY = 'jav_actresses_cache_v7';
 export const ACTRESSES_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+/** 全部女优列表每页数量 */
+export const JAV_ACTRESSES_PAGE_SIZE = 30;
+
+export interface ActressLibraryItem {
+  name: string;
+  works: number;
+  cover?: string;
+}
+
+export interface ActressLibraryResult {
+  items: ActressLibraryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// ── 全部标签 ───────────────────────────────────────────────────────────
+
+export interface JavTagStat {
+  key: string;
+  name: string;
+  section: GenreSection;
+  works: number;
+  isTechnical: boolean;
+}
+
+export interface JavTagListResult {
+  items: JavTagStat[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** 全部标签每页数量 */
+export const JAV_TAGS_PAGE_SIZE = 24;
+
 
 // ── 推荐标签 ───────────────────────────────────────────────────────────
 

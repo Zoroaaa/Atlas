@@ -27,11 +27,25 @@ import {
   JAV_TOP250_YEARS,
   GENRE_REC,
   GENRE_WORKS,
+  JAV_RANKING_ARCHIVE,
+  JAV_TAG_STATS,
+  JAV_ACTRESS_LIBRARY,
   type JavTop250SectionKey,
 } from '@/constants';
 import { getJavRankingSnapshot } from '@/services/ranking-snapshot';
 import { getTop250Snapshot } from '@/services/ranking-archive';
+import {
+  listRankingHistoryCycles,
+  getRankingHistoryEntries,
+  isRankingHistoryListType,
+  isRankingHistorySection,
+} from '@/services/ranking-history';
 import { getHotActressRanking } from '@/services/actress-ranking';
+import { listJavTags } from '@/services/jav-tag-stats';
+import { listActressLibrary, persistActressDetail } from '@/services/actress-library';
+import { fetchActressDetail } from '@/services/actress-search';
+import { resolveActressKeyword } from '@/services/alias-resolver';
+import { getCachedJson, putCachedJson } from '@/services/recommendation-utils';
 import { enrichDataRecordFromDetail } from '@/services/data-storage';
 import { getLibraryJavDetail } from '@/services/library-detail';
 import { upsertWorksToLibrary } from '@/services/library-writer';
@@ -79,6 +93,23 @@ function isPrivateIP(hostname: string): boolean {
 
 /** 1x1 透明 GIF（错误时返回，避免 <img> 标签触发 ORB） */
 const FALLBACK_GIF = new Uint8Array([71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 0, 0, 0, 44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 68, 1, 0, 59]);
+
+/** 分页参数：非法值回落默认，pageSize 不超过服务端上限 */
+function readPagination(
+  query: (key: string) => string | undefined,
+  defaultPageSize: number,
+  maxPageSize: number
+): { page: number; pageSize: number } {
+  const rawPage = Number.parseInt(query('page') ?? '', 10);
+  const rawSize = Number.parseInt(query('pageSize') ?? '', 10);
+  return {
+    page: Math.max(1, Number.isFinite(rawPage) ? rawPage : 1),
+    pageSize: Math.min(
+      maxPageSize,
+      Math.max(1, Number.isFinite(rawSize) ? rawSize : defaultPageSize)
+    ),
+  };
+}
 
 /** 返回 1x1 透明 GIF：图片代理任何失败分支都走这里，避免 <img> 收到非图片响应触发 ORB。 */
 function fallbackImage(maxAgeSeconds = 0): Response {
@@ -325,6 +356,25 @@ javRoutes.get('/genre-recommendations', async (c) => {
   }
 });
 
+// ── 全部标签：本地库聚合，按作品数倒序分页 ─────────────
+javRoutes.get('/genre-list', async (c) => {
+  const { page, pageSize } = readPagination(
+    (key) => c.req.query(key),
+    JAV_TAG_STATS.DEFAULT_PAGE_SIZE,
+    JAV_TAG_STATS.MAX_PAGE_SIZE
+  );
+
+  try {
+    const data = await listJavTags(c.env.DB, page, pageSize);
+    // 聚合结果服务端按天缓存，浏览器侧再缓存 10 分钟即可
+    c.header('Cache-Control', 'public, max-age=600');
+    return c.json(success(data));
+  } catch (err) {
+    console.error('[genre-list] get error:', err);
+    return c.json(error('SERVER_ERROR', '获取标签列表失败'), 500);
+  }
+});
+
 // ── 标签作品（随机页 + 随机抽样）─────────────────────────
 javRoutes.get('/genre-works', async (c) => {
   c.header('Cache-Control', 'no-store');
@@ -407,6 +457,43 @@ javRoutes.get('/rankings', async (c) => {
   } catch (err) {
     console.error('JAV rankings error:', err);
     return c.json({ success: false, error: { code: 'FETCH_ERROR', message: '获取榜单失败' } }, 500);
+  }
+});
+
+// ── 历史终榜：只暴露周榜/月榜的周期终榜快照 ─────────────
+javRoutes.get('/rankings/archive', async (c) => {
+  const listType = c.req.query('listType');
+  const section = c.req.query('section');
+  if (!isRankingHistoryListType(listType) || !isRankingHistorySection(section)) {
+    return c.json(error('INVALID_PARAMS', '历史榜单参数不合法'), 400);
+  }
+
+  try {
+    const items = await listRankingHistoryCycles(c.env.DB, listType, section);
+    c.header('Cache-Control', `public, max-age=${JAV_RANKING_ARCHIVE.LIST_CACHE_TTL_SECONDS}`);
+    return c.json(success({ items, total: items.length }));
+  } catch (err) {
+    console.error('JAV ranking archive error:', err);
+    return c.json(error('FETCH_ERROR', '获取历史榜单失败'), 500);
+  }
+});
+
+javRoutes.get('/rankings/archive/entries', async (c) => {
+  const snapshotKey = (c.req.query('snapshotKey') ?? '').trim();
+  if (!snapshotKey) {
+    return c.json(error('INVALID_PARAMS', '缺少快照参数'), 400);
+  }
+
+  try {
+    const data = await getRankingHistoryEntries(c.env.DB, snapshotKey);
+    if (!data.snapshot) {
+      return c.json(error('NOT_FOUND', '该快照不是周期终榜'), 404);
+    }
+    c.header('Cache-Control', `public, max-age=${JAV_RANKING_ARCHIVE.ENTRY_CACHE_TTL_SECONDS}`);
+    return c.json(success(data));
+  } catch (err) {
+    console.error('JAV ranking archive entries error:', err);
+    return c.json(error('FETCH_ERROR', '获取历史榜单条目失败'), 500);
   }
 });
 
@@ -833,6 +920,78 @@ function base32ToHexPublic(base32: string): string {
   }
   return hex;
 }
+
+// ── 全部女优：本地库聚合，按作品数倒序分页 ─────────────
+javRoutes.get('/actresses/all', async (c) => {
+  const { page, pageSize } = readPagination(
+    (key) => c.req.query(key),
+    JAV_ACTRESS_LIBRARY.DEFAULT_PAGE_SIZE,
+    JAV_ACTRESS_LIBRARY.MAX_PAGE_SIZE
+  );
+
+  try {
+    const data = await listActressLibrary(c.env.DB, page, pageSize);
+    c.header('Cache-Control', 'public, max-age=600');
+    return c.json(success(data));
+  } catch (err) {
+    console.error('[actresses-all] get error:', err);
+    return c.json(error('SERVER_ERROR', '获取女优列表失败'), 500);
+  }
+});
+
+// ── 女优详情展开：回源 JavBus，作品按既有判断落库 ───────
+javRoutes.get('/actress-detail', async (c) => {
+  const user = c.get('user');
+  if (!(await checkIsAdmin(c))) {
+    const rl = await checkRateLimitD1(
+      c.env.DB,
+      `jav-actress-detail:${user.userId}`,
+      60_000,
+      JAV_ACTRESS_LIBRARY.DETAIL_RATE_LIMIT_PER_MINUTE
+    );
+    if (!rl.allowed) {
+      return c.json(error('RATE_LIMITED', '女优作品请求过于频繁，请稍后再试'), 429);
+    }
+  }
+
+  const name = (c.req.query('name') ?? '').trim();
+  if (!name) {
+    return c.json(error('INVALID_NAME', '缺少女优名'), 400);
+  }
+  const rawPage = Number.parseInt(c.req.query('page') ?? '', 10);
+  const page = Math.min(
+    JAV_ACTRESS_LIBRARY.MAX_WORKS_PAGE,
+    Math.max(1, Number.isFinite(rawPage) ? rawPage : 1)
+  );
+
+  try {
+    const normalized = await resolveActressKeyword(c.env.DB, name);
+    // 缓存键用归一化日文名：中文俗称/简繁体命中同一份结果
+    const cacheKey = `jav-actress-detail-v1/${encodeURIComponent(normalized)}/${page}`;
+    const cached = await getCachedJson<Awaited<ReturnType<typeof fetchActressDetail>>>(cacheKey);
+    if (cached) {
+      c.header('Cache-Control', `public, max-age=${JAV_ACTRESS_LIBRARY.DETAIL_CACHE_TTL_SECONDS}`);
+      return c.json(success(cached));
+    }
+
+    const data = await fetchActressDetail(name, normalized, page);
+    // 落库不阻塞响应：已有作品不覆盖，只补来源归属并标记缺详情
+    c.executionCtx.waitUntil(
+      persistActressDetail(c.env.DB, data, name).catch((err) =>
+        console.error('[actress-detail] persist failed:', err)
+      )
+    );
+    await putCachedJson(cacheKey, data, JAV_ACTRESS_LIBRARY.DETAIL_CACHE_TTL_SECONDS);
+    c.header('Cache-Control', `public, max-age=${JAV_ACTRESS_LIBRARY.DETAIL_CACHE_TTL_SECONDS}`);
+    return c.json(success(data));
+  } catch (err) {
+    console.error('[actress-detail] fetch error:', err);
+    return c.json(
+      error('SOURCE_UNAVAILABLE', err instanceof Error ? err.message : '获取女优作品失败'),
+      502
+    );
+  }
+});
 
 // ── 热门女优榜（站内热度 + 周榜 / 月榜上榜作品聚合）──────
 javRoutes.get('/actresses', async (c) => {

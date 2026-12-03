@@ -363,6 +363,31 @@ export const GENRE_WORKS = {
   RATE_LIMIT_PER_MINUTE: 20,
 } as const;
 
+/** 历史终榜：周榜/月榜的周期终榜按快照 key 缓存，历史数据不再变化 */
+export const JAV_RANKING_ARCHIVE = {
+  LIST_CACHE_TTL_SECONDS: 10 * 60,
+  ENTRY_CACHE_TTL_SECONDS: 24 * 60 * 60,
+} as const;
+
+/** 全部标签：全库标签聚合每次约 34 万行读取，按天缓存；分页只切内存结果 */
+export const JAV_TAG_STATS = {
+  CACHE_TTL_SECONDS: 24 * 60 * 60,
+  DEFAULT_PAGE_SIZE: 24,
+  MAX_PAGE_SIZE: 100,
+} as const;
+
+/** 全部女优与作品展开：列表按天聚合，详情回源 JavBus 后缓存 6 小时 */
+export const JAV_ACTRESS_LIBRARY = {
+  STATS_CACHE_TTL_SECONDS: 24 * 60 * 60,
+  COVER_CACHE_TTL_SECONDS: 10 * 60,
+  DETAIL_CACHE_TTL_SECONDS: 6 * 60 * 60,
+  DEFAULT_PAGE_SIZE: 30,
+  MAX_PAGE_SIZE: 100,
+  /** 作品页最多翻到 100 页，避免外部站被异常请求穿透 */
+  MAX_WORKS_PAGE: 100,
+  DETAIL_RATE_LIMIT_PER_MINUTE: 30,
+} as const;
+
 export const RECOMMEND = {
   DIM_WEIGHTS: {
     actor: 0.5,

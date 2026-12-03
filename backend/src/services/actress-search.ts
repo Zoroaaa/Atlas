@@ -187,3 +187,147 @@ export async function fetchActressWorks(
 
   return parseGrid(html, 'javbus-actress-works').slice(0, JAVBUS_ACTRESS_WORKS_LIMIT);
 }
+
+// ── 女优详情展开（原地展开用）────────────────────────────
+
+export interface ActressDetailData {
+  /** 仅在 page=1 返回，翻页时前端沿用第一次的资料 */
+  profile?: ActressProfile;
+  works: JavItem[];
+  page: number;
+  maxPage: number;
+  hasMore: boolean;
+  normalizedKeyword: string;
+}
+
+/** 解析 star 页分页区块中出现的最大页码（只是下界，不假设一定有末页链接） */
+function parseStarWindowMax(html: string, starId: string): number {
+  const escaped = starId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    `href="(?:https?:\\/\\/www\\.javbus\\.com)?\\/star\\/${escaped}\\/(\\d+)"`,
+    'gi'
+  );
+  let max = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html)) !== null) {
+    const page = Number(match[1]);
+    if (Number.isFinite(page) && page > max) max = page;
+  }
+  return max;
+}
+
+/** 同名条目优先，其次退回列表第一条（JavBus 搜索按相关度排序） */
+function pickActressEntry(
+  list: Array<{ key: string; name: string; cover?: string }>,
+  keyword: string,
+  normalized: string
+) {
+  const keys = new Set([keyword.trim().toLowerCase(), normalized.trim().toLowerCase()]);
+  return list.find((entry) => keys.has(entry.name.trim().toLowerCase())) ?? list[0];
+}
+
+/**
+ * 展开女优：/searchstar 定位 star → star 页同时取资料与指定页作品。
+ *
+ * star 页结构异常时，第 1 页退回旧 /search 首屏与 /searchstar 资料，避免整块不可用；
+ * 源站不可用时抛出异常，由上层区分「加载失败」与「没有作品」。
+ */
+export async function fetchActressDetail(
+  keyword: string,
+  normalizedKeyword: string | undefined,
+  page: number
+): Promise<ActressDetailData> {
+  const normalized = normalizedKeyword ?? normalizeActressKeyword(keyword);
+  const searchUrl = `${JAVBUS_BASE}/searchstar/${encodeURIComponent(normalized)}`;
+  const searchHtml = await getHtml(searchUrl, 15000);
+  if (!searchHtml) throw new Error('女优资料源无响应（JavBus 连接失败）');
+  if (searchHtml.length < 500 || !/id="waterfall"/.test(searchHtml)) {
+    throw new Error('女优资料源返回异常内容');
+  }
+
+  const list = parseActressList(searchHtml, MAX_DETAIL_FETCH);
+  if (list.length === 0) {
+    return { works: [], page, maxPage: 1, hasMore: false, normalizedKeyword: normalized };
+  }
+
+  const entry = pickActressEntry(list, keyword, normalized);
+  const detailUrl = `${JAVBUS_BASE}/star/${entry.key}`;
+  const targetUrl = page > 1 ? `${detailUrl}/${page}` : detailUrl;
+  const html = await getHtml(targetUrl, 15000);
+
+  // star 页结构变化或拦截时，第 1 页退回旧的搜索页链路；后续页无法分页，直接报错
+  if (!html || html.length < 500 || !/id="waterfall"/.test(html)) {
+    if (page > 1) throw new Error('女优作品源返回异常内容');
+    return fallbackActressDetail(keyword, normalized, entry);
+  }
+
+  let works = parseGrid(html, 'javbus-actress');
+  const windowMax = parseStarWindowMax(html, entry.key);
+  const profile = page <= 1
+    ? parseStarProfile(html, entry, detailUrl) ?? {
+        id: entry.key,
+        name: entry.name,
+        cover: entry.cover,
+        detailUrl,
+      }
+    : undefined;
+
+  if (works.length === 0 && page <= 1) {
+    try {
+      works = await fetchActressWorks(keyword, normalized);
+    } catch {
+      // 作品区为空且搜索页也失败时保留空结果，资料仍可展示
+    }
+  }
+
+  const maxPage = Math.max(page, windowMax);
+  return {
+    profile,
+    works,
+    page,
+    maxPage,
+    hasMore: maxPage > page,
+    normalizedKeyword: normalized,
+  };
+}
+
+/** star 页不可用时的第 1 页回退：搜索页给作品，搜索女优列表给资料 */
+async function fallbackActressDetail(
+  keyword: string,
+  normalized: string,
+  entry: { key: string; name: string; cover?: string }
+): Promise<ActressDetailData> {
+  let works: JavItem[] = [];
+  try {
+    works = await fetchActressWorks(keyword, normalized);
+  } catch {
+    // 源站作品搜索也失败时返回空作品，由前端展示错误/空态
+  }
+
+  let profile: ActressProfile | undefined;
+  try {
+    const profiles = await fetchActresses(keyword, normalized);
+    profile = profiles.find((item) => item.id === entry.key) ?? profiles[0];
+  } catch {
+    profile = {
+      id: entry.key,
+      name: entry.name,
+      cover: entry.cover,
+      detailUrl: `${JAVBUS_BASE}/star/${entry.key}`,
+    };
+  }
+
+  return {
+    profile: profile ?? {
+      id: entry.key,
+      name: entry.name,
+      cover: entry.cover,
+      detailUrl: `${JAVBUS_BASE}/star/${entry.key}`,
+    },
+    works,
+    page: 1,
+    maxPage: 1,
+    hasMore: false,
+    normalizedKeyword: normalized,
+  };
+}

@@ -2,7 +2,7 @@
  * 推荐标签选择：按收藏/历史中的内容标签算偏好，再从 genre 词典产出可识别的推荐标签。
  *
  * 约束：只统计可识别的 JAV 番号且同番号只算 1 部；剔除技术/发行属性标签；
- * 分母是「含至少 1 个内容标签的作品数」；不足 MAX_TAGS 时从词典随机补满。
+ * 分母是「含至少 1 个内容标签的作品数」；个人标签随机抽取，不足 MAX_TAGS 时从词典随机补满。
  */
 import { GENRE_REC } from '@/constants';
 import {
@@ -168,15 +168,13 @@ function buildResult(
     console.log(`[genre-rec] unresolved=${unresolved} sample=${sample}`);
   }
 
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if (b.lastAt !== a.lastAt) return b.lastAt - a.lastAt;
-    return a.genre.name.localeCompare(b.genre.name);
-  });
+  // 个人标签按随机顺序抽取：刷新要能明显换一批，而不是永远返回同一组高分标签。
+  // 权重仍保留在 score 字段，前端如需要可据此展示强弱。
+  const ordered = shuffle(scored);
 
   const selected: GenreRecTag[] = [];
   const usedKeys = new Set<string>();
-  for (const entry of scored) {
+  for (const entry of ordered) {
     if (selected.length >= GENRE_REC.MAX_TAGS) break;
     if (usedKeys.has(entry.genre.name_key)) continue;
     usedKeys.add(entry.genre.name_key);
