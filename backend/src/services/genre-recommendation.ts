@@ -1,14 +1,15 @@
 /**
  * 推荐标签选择：按收藏/历史中的内容标签算偏好，再从 genre 词典产出可识别的推荐标签。
  *
- * 约束：只统计可识别的 JAV 番号且同番号只算 1 部；剔除技术/发行属性标签；
- * 分母是「含至少 1 个内容标签的作品数」；个人标签随机抽取，不足 MAX_TAGS 时从词典随机补满。
+ * 约束：只统计可识别的 JAV 番号且同番号只算 1 部；
+ * 分母是「含至少 1 个标签的作品数」；个人标签随机抽取，不足 MAX_TAGS 时从词典随机补满。
+ * 标签不做技术/发行属性过滤：个人推荐与全部标签都按字面展示真实标签。
  */
 import { GENRE_REC } from '@/constants';
 import {
   getGenreFavoriteSignals,
   getGenreHistorySignals,
-  getUsableGenres,
+  getAllGenres,
   type GenreRow,
   type GenreSignalRow,
 } from '@/repositories/genre-repository';
@@ -20,7 +21,6 @@ import {
   putCachedJson,
   valueKey,
 } from './recommendation-utils';
-import { filterContentTags } from './tag-filter';
 
 export interface GenreRecTag {
   key: string;
@@ -74,7 +74,7 @@ function summarize(rows: GenreSignalRow[]): SignalSummary {
     seenCodes.add(code);
     totalWorks += 1;
 
-    const contentTags = filterContentTags(parseValueList(row.tags));
+    const contentTags = parseValueList(row.tags);
     const uniqueKeys = new Set<string>();
     const rowTags: { key: string; display: string }[] = [];
     for (const tag of contentTags) {
@@ -196,13 +196,13 @@ export async function getGenreRecommendations(
   userId: string,
   refresh = false
 ): Promise<GenreRecommendationResult> {
-  const cacheKey = `genre-rec-v2/${userId}`;
+  const cacheKey = `genre-rec-v3/${userId}`;
   if (!refresh) {
     const cached = await getCachedJson<GenreRecommendationResult>(cacheKey);
     if (cached) return cached;
   }
 
-  const dictionary = await getUsableGenres(db);
+  const dictionary = await getAllGenres(db);
   if (dictionary.length === 0) {
     return { tags: [], isNewUser: false, coverage: EMPTY_COVERAGE };
   }

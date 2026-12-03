@@ -13,7 +13,6 @@ export interface JavTagStat {
   name: string;
   section: GenreRow['section'];
   works: number;
-  isTechnical: boolean;
 }
 
 export interface JavTagListResult {
@@ -59,7 +58,6 @@ export async function getJavTagStats(db: D1Database): Promise<JavTagStat[]> {
       name: genre.name,
       section: genre.section,
       works: Number(row.works) || 0,
-      isTechnical: genre.is_technical === 1,
     });
   }
 

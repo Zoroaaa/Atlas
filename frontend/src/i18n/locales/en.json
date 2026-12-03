@@ -2972,6 +2972,7 @@
       "loadingActresses": "Loading trending actresses...",
       "followers": "{{count}} followers",
       "works": "{{count}} ranked works",
+      "totalWorks": "{{count}} works",
       "viewWorksTitle": "View works by {{name}}",
       "footerHint": "Ranked by works on the four charts (weekly/monthly × censored/uncensored) plus follower count; click an actress to expand her works in place",
       "tabHot": "Trending",
@@ -4566,7 +4567,7 @@
         "features": [
           "“For you” randomly picks tags from your favorites and search history; “Frequent” marks tags you have engaged with.",
           "New accounts with no activity get a random batch of tags so the page is never empty.",
-          "“All tags” sorts by local library work count and shows the count on each card, with pagination.",
+          "“All tags” shows 30 per page, sorts by local library work count, and shows the count on each card with pagination.",
           "Clicking a tag expands its work grid in place; click again to collapse it.",
           "Work cards show code, title, date, and a “Favorited” badge, and open the local library detail card.",
           "“New tag batch” and “New work batch” load more; each tag loads at most 30 batches and then reports “No more”."
@@ -4582,6 +4583,7 @@
           "The tag bar is not rendered when signed out.",
           "Recommended tags are re-picked on every refresh, so the order and contents may change.",
           "All tags only count works already saved in the local library, so the counts depend on indexing progress.",
+          "Both recommended and all tags show real tags; technical/distribution tags are no longer filtered out.",
           "Tag works come from third-party sources, so the count depends on what they index."
         ]
       },

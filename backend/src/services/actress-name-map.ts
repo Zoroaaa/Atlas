@@ -127,23 +127,57 @@ function getS2jConverter(): (s: string) => string {
 
 const normalizeKey = (s: string): string => s.replace(/\s+/g, '').toLowerCase();
 
+/** 展示名比较 key：去空白 + 小写；搜索结果与库内名字对比时统一用它 */
+export function actressNameKey(value: string): string {
+  return normalizeKey(value);
+}
+
+// 繁体/日文旧字体 → 简体：仅用于映射表命中，不用于最终搜索词
+let t2sConverter: ((s: string) => string) | null = null;
+function getT2sConverter(): (s: string) => string {
+  if (!t2sConverter) {
+    t2sConverter = OpenCC.Converter({ from: 'tw', to: 'cn' });
+  }
+  return t2sConverter;
+}
+
+const KANA_PATTERN = /[\u3040-\u30ff]/;
+
 /**
  * 归一化女优搜索关键词为 JavBus 可搜索的日文名。
- * 映射表命中 → 日文原名；否则 opencc 简→日转换；异常时原文透传。
+ *
+ * 顺序：映射表（原文 + 繁转简 key）→ 含假名透传 → 含繁体透传 → opencc 简→日。
+ * 「含繁体透传」是必须的：opencc 会把日文原名里的「庄」误转成「荘」，
+ * 本庄鈴 这类名字一旦被转换，JavBus 搜索和头像都会查不到。
  */
 export function normalizeActressKeyword(input: string): string {
   const raw = input.trim();
   if (!raw) return raw;
 
-  // 1. 映射表精确命中
-  const mapped = ACTRESS_NAME_MAP[normalizeKey(raw)];
+  let simplified: string;
+  try {
+    simplified = getT2sConverter()(raw);
+  } catch {
+    simplified = raw;
+  }
+
+  // 1. 映射表精确命中：原文 key 未命中时，用繁转简后的 key 再查一次，
+  //    让「本庄鈴」这类已是日文原名的输入也能命中「本庄铃」条目
+  const mapped = ACTRESS_NAME_MAP[normalizeKey(raw)]
+    ?? (simplified !== raw ? ACTRESS_NAME_MAP[normalizeKey(simplified)] : undefined);
   if (mapped) return mapped;
 
-  // 2. opencc 简→日新字体转换（纯汉字名兜底）
+  // 2. 含假名：用户输入的已经是 JavBus 可搜的日文名，直接透传
+  if (KANA_PATTERN.test(raw)) return raw;
+
+  // 3. 含繁体/旧字体：输入已是日文名或繁体原名，转换只会破坏字形，直接透传
+  if (simplified !== raw) return raw;
+
+  // 4. 纯简体汉字：opencc 简→日新字体转换兜底
   try {
     return getS2jConverter()(raw);
   } catch {
-    // 3. 转换异常时原文透传（用户可能已输日文/罗马音）
+    // 5. 转换异常时原文透传（用户可能已输日文/罗马音）
     return raw;
   }
 }

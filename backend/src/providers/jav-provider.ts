@@ -277,12 +277,14 @@ export class JavProvider implements SearchProvider {
     }
 
     const results = await this.buildSourceCards(keyword, ctx);
+    // 搜索命中时以真实演员名回填，保证前端 JavBus 链接不会使用被 opencc 误转的名字
+    const effectiveKeyword = actresses[0]?.name?.trim() || normalizedKeyword;
 
     return {
       resultType: 'jav',
       keyword,
       // 归一化后的日文名：供前端「JavBus 女优搜索」链接使用（原文搜不到含假名女优）
-      normalizedKeyword,
+      normalizedKeyword: effectiveKeyword,
       page,
       total: results.length,
       errors: { search: actressError, works: worksError },

@@ -125,7 +125,7 @@ export const JAV_CACHE_KEY = 'jav_rankings_cache_v5';
 // 「最近热播」每天凌晨同步一次，缓存与同步周期一致（24 小时）；用户点刷新会强制重取
 export const JAV_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-export const ACTRESSES_CACHE_KEY = 'jav_actresses_cache_v7';
+export const ACTRESSES_CACHE_KEY = 'jav_actresses_cache_v8';
 export const ACTRESSES_CACHE_TTL = 6 * 60 * 60 * 1000;
 
 /** 全部女优列表每页数量 */
@@ -151,7 +151,6 @@ export interface JavTagStat {
   name: string;
   section: GenreSection;
   works: number;
-  isTechnical: boolean;
 }
 
 export interface JavTagListResult {
@@ -162,7 +161,7 @@ export interface JavTagListResult {
 }
 
 /** 全部标签每页数量 */
-export const JAV_TAGS_PAGE_SIZE = 24;
+export const JAV_TAGS_PAGE_SIZE = 30;
 
 
 // ── 推荐标签 ───────────────────────────────────────────────────────────

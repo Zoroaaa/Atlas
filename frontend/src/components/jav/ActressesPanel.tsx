@@ -37,7 +37,7 @@ interface ActressRowData {
   followers?: number;
 }
 
-const listClass = 'grid gap-x-6 sm:grid-cols-2';
+const listClass = 'grid';
 
 export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, layout = 'panel' }) => {
   const { t } = useTranslation(['jav']);
@@ -63,11 +63,10 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
     if (allPage > allTotalPages) setAllPage(allTotalPages);
   }, [allPage, allTotalPages]);
 
-  const renderRow = (actress: ActressRowData, rank: number) => {
+  const renderRow = (actress: ActressRowData, rank: number, worksKey: 'works' | 'totalWorks') => {
     const active = activeName === actress.name;
     return (
       <div
-        key={actress.name}
         className={clsx(
           'flex items-center gap-2.5 border-b border-surface-100 py-2.5 dark:border-surface-800/70',
           active && 'bg-primary-50/40 dark:bg-primary-500/5'
@@ -101,7 +100,7 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
               {typeof actress.followers === 'number' ? (
                 <span className="whitespace-nowrap">{t('jav:actresses.followers', { count: actress.followers })}</span>
               ) : null}
-              <span className="whitespace-nowrap">{t('jav:actresses.works', { count: actress.works })}</span>
+              <span className="whitespace-nowrap">{t(`jav:actresses.${worksKey}`, { count: actress.works })}</span>
             </span>
           </span>
           <ChevronDown
@@ -124,7 +123,18 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
     <p className="type-meta py-4 text-center">{t('jav:actresses.empty')}</p>
   ) : (
     <div className={listClass}>
-      {hotItems.map((actress, index) => renderRow(actress, index + 1))}
+      {hotItems.map((actress, index) => (
+        <React.Fragment key={actress.name}>
+          {renderRow(actress, index + 1, 'works')}
+          {activeName === actress.name ? (
+            <ActressDetailPanel
+              name={actress.name}
+              onCodeClick={onCodeClick}
+              onClose={() => setActiveName(null)}
+            />
+          ) : null}
+        </React.Fragment>
+      ))}
     </div>
   );
 
@@ -148,14 +158,30 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
   ) : (
     <>
       <div className={listClass}>
-        {allItems.map((actress, index) =>
-          renderRow(actress, (allPage - 1) * JAV_ACTRESSES_PAGE_SIZE + index + 1)
-        )}
+        {allItems.map((actress, index) => (
+          <React.Fragment key={actress.name}>
+            {renderRow(
+              actress,
+              (allPage - 1) * JAV_ACTRESSES_PAGE_SIZE + index + 1,
+              'totalWorks'
+            )}
+            {activeName === actress.name ? (
+              <ActressDetailPanel
+                name={actress.name}
+                onCodeClick={onCodeClick}
+                onClose={() => setActiveName(null)}
+              />
+            ) : null}
+          </React.Fragment>
+        ))}
       </div>
       <Pagination
         page={allPage}
         totalPages={allTotalPages}
-        onChange={setAllPage}
+        onChange={(next) => {
+          setAllPage(next);
+          setActiveName(null);
+        }}
         prevLabel={t('jav:actresses.prevPage')}
         nextLabel={t('jav:actresses.nextPage')}
         totalLabel={t('jav:actresses.totalActresses', { count: allTotal })}
@@ -193,14 +219,6 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
       </div>
 
       {tab === 'hot' ? hotBody : allBody}
-
-      {activeName ? (
-        <ActressDetailPanel
-          name={activeName}
-          onCodeClick={onCodeClick}
-          onClose={() => setActiveName(null)}
-        />
-      ) : null}
     </div>
   );
 

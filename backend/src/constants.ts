@@ -372,7 +372,7 @@ export const JAV_RANKING_ARCHIVE = {
 /** 全部标签：全库标签聚合每次约 34 万行读取，按天缓存；分页只切内存结果 */
 export const JAV_TAG_STATS = {
   CACHE_TTL_SECONDS: 24 * 60 * 60,
-  DEFAULT_PAGE_SIZE: 24,
+  DEFAULT_PAGE_SIZE: 30,
   MAX_PAGE_SIZE: 100,
 } as const;
 

@@ -67,30 +67,14 @@ export interface GenreSignalRow {
   created_at: number;
 }
 
-/** 全量词典（含技术/发行属性标签），供「全部标签」展示 */
+/** 全量词典（含技术/发行属性标签），供推荐标签与「全部标签」使用 */
 export async function getAllGenres(db: D1Database): Promise<GenreRow[]> {
-  // 与 getUsableGenres 共用同一份词典缓存，避免同一轮请求重复扫表
+  // 标签词典每周才同步一次，读路径做 10 分钟进程内缓存；同步写库后主动失效。
   return cached('jav:dict:genres:all', 10 * 60_000, async () => {
     const rows = await db
       .prepare(
         `SELECT id, name_key, name, genre_key, section, url, is_technical, sort_order, created_at, updated_at
          FROM jav_genres
-         ORDER BY section ASC, sort_order ASC, name ASC`
-      )
-      .all<GenreRow>();
-    return rows.results || [];
-  });
-}
-
-/** 词典中可用于推荐的标签（已排除技术/发行属性标签） */
-export async function getUsableGenres(db: D1Database): Promise<GenreRow[]> {
-  // 标签词典每周才同步一次，读路径做 10 分钟进程内缓存；同步写库后主动失效。
-  return cached('jav:dict:genres', 10 * 60_000, async () => {
-    const rows = await db
-      .prepare(
-        `SELECT id, name_key, name, genre_key, section, url, is_technical, sort_order, created_at, updated_at
-         FROM jav_genres
-         WHERE is_technical = 0
          ORDER BY section ASC, sort_order ASC, name ASC`
       )
       .all<GenreRow>();

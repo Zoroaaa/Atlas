@@ -7,7 +7,8 @@
 import { FOLLOW } from '@/constants';
 import type { Env } from '@/types';
 import { getHtml, parseActressList, parseGrid, type JavItem } from '@/services/jav-utils';
-import { normalizeActressKeyword } from '@/services/actress-name-map';
+import { actressNameKey } from '@/services/actress-name-map';
+import { actressSearchCandidates } from '@/services/actress-search';
 import { upsertWorksToLibrary } from '@/services/library-writer';
 import {
   writeFollowNotifications,
@@ -52,17 +53,42 @@ export interface ResolvedStar {
 
 /** 按名字在 JavBus 查女优 key；未匹配返回 null，资料源异常时抛出 */
 export async function resolveStar(name: string, timeoutMs = 15000): Promise<ResolvedStar | null> {
-  const normalized = normalizeActressKeyword(name);
-  const html = await getHtml(`${JAVBUS_BASE}/searchstar/${encodeURIComponent(normalized)}`, timeoutMs);
-  if (!html) throw new Error('女优资料源无响应');
-  if (html.length < 500 || !/id="waterfall"/.test(html)) throw new Error('女优资料源返回异常内容');
+  const candidates = actressSearchCandidates(name);
+  if (candidates.length === 0) return null;
 
-  const list = parseActressList(html, 10);
-  if (list.length === 0) return null;
-  // 只接受名字精确匹配（或唯一结果），宁可提示未找到，也不能悄悄关注成另一个人
-  const hit = list.find((e) => e.name === name || e.name === normalized) ?? (list.length === 1 ? list[0] : undefined);
-  if (!hit) return null;
-  return { key: hit.key, name: hit.name, avatar: hit.cover };
+  const targetKeys = new Set(candidates.map(actressNameKey));
+  let uniqueFallback: ResolvedStar | null = null;
+  let sourceError: Error | null = null;
+
+  // 原名优先、归一化名兜底：opencc 会把「藤森里穂」误转成「藤森裏穂」，
+  // 只按归一化名搜会导致整个演员查不到，头像也补不上
+  for (const candidate of candidates) {
+    try {
+      const html = await getHtml(
+        `${JAVBUS_BASE}/searchstar/${encodeURIComponent(candidate)}`,
+        timeoutMs
+      );
+      if (!html) throw new Error('女优资料源无响应');
+      if (html.length < 500 || !/id="waterfall"/.test(html)) {
+        throw new Error('女优资料源返回异常内容');
+      }
+
+      const list = parseActressList(html, 10);
+      // 精确匹配（忽略空白/大小写）；唯一结果只作为所有候选都失败后的兜底，
+      // 宁可提示未找到，也不能悄悄关注成另一个人
+      const hit = list.find((entry) => targetKeys.has(actressNameKey(entry.name)));
+      if (hit) return { key: hit.key, name: hit.name, avatar: hit.cover };
+      if (!uniqueFallback && list.length === 1) {
+        uniqueFallback = { key: list[0].key, name: list[0].name, avatar: list[0].cover };
+      }
+    } catch (err) {
+      sourceError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
+  if (uniqueFallback) return uniqueFallback;
+  if (sourceError) throw sourceError;
+  return null;
 }
 
 /** 抓取女优主页第一页作品（新→旧）。资料源异常时抛出，真正没有作品返回 [] */

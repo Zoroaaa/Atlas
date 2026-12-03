@@ -127,6 +127,69 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
   const works = worksQuery.data;
   const noMore = Boolean(works) && works!.maxPage <= 1;
 
+  // 作品区作为网格里的整行元素，紧跟在被点击标签后面渲染
+  const worksPanel = activeTag ? (
+    <div className="col-span-full border-t border-surface-100 pt-3 dark:border-surface-800/70">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Chip tone="primary" size="sm" truncate>{activeTag.name}</Chip>
+          {noMore ? (
+            <span className="type-micro shrink-0 text-surface-400">{t('jav:genreRec.noMore')}</span>
+          ) : null}
+        </div>
+        <IconAction
+          icon={worksQuery.isFetching
+            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            : <RefreshCw className="h-3.5 w-3.5" />}
+          label={t('jav:genreRec.refreshWorks')}
+          onClick={worksQuery.refresh}
+          disabled={worksQuery.isFetching || noMore}
+        />
+      </div>
+
+      {worksQuery.isLoading ? (
+        <div className={clsx('grid gap-3', layout === 'page' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
+          {Array.from({ length: layout === 'page' ? 20 : 8 }).map((_, index) => <SkeletonCard key={index} />)}
+        </div>
+      ) : worksQuery.isError ? (
+        <p className="type-meta py-4 text-center">
+          <button
+            type="button"
+            onClick={worksQuery.refresh}
+            className="text-primary-600 hover:underline dark:text-primary-300"
+          >
+            {t('jav:genreRec.retry')}
+          </button>
+        </p>
+      ) : (works?.items.length ?? 0) === 0 ? (
+        <p className="type-meta py-4 text-center">{t('jav:genreRec.empty')}</p>
+      ) : (
+        <div className={clsx('grid gap-3', layout === 'page' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
+          {works!.items.map((item) => (
+            <MediaCard
+              key={item.code}
+              orientation="tile"
+              coverAspect="auto"
+              cover={item.cover ? getProxyImageUrl(item.cover) : undefined}
+              coverFallback={<Film className="h-6 w-6" />}
+              title={item.title || item.code}
+              badges={
+                <>
+                  <Chip tone="neutral" size="xs">{item.code}</Chip>
+                  {item.isFavorite
+                    ? <Chip tone="success" size="xs">{t('jav:genreRec.badgeFavorited')}</Chip>
+                    : null}
+                </>
+              }
+              meta={item.date ? <span className="truncate">{item.date}</span> : undefined}
+              onSelect={() => onCodeClick(item.code)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   const content = (
     <div className={clsx(layout === 'page' ? '' : 'px-4 pb-4 sm:px-5 sm:pb-5')}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -162,13 +225,15 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
         ) : (
           <div className={tagGridClass} role="group" aria-label={t('jav:genreRec.title')}>
             {recommendedTags.map((tag) => (
-              <TagCard
-                key={tag.key}
-                name={tag.name}
-                active={activeTag?.key === tag.key}
-                meta={tag.source === 'personal' ? t('jav:genreRec.badgeFrequent') : t('jav:genreRec.introRandom')}
-                onClick={() => toggleTag(tag)}
-              />
+              <React.Fragment key={tag.key}>
+                <TagCard
+                  name={tag.name}
+                  active={activeTag?.key === tag.key}
+                  meta={tag.source === 'personal' ? t('jav:genreRec.badgeFrequent') : t('jav:genreRec.introRandom')}
+                  onClick={() => toggleTag(tag)}
+                />
+                {activeTag?.key === tag.key ? worksPanel : null}
+              </React.Fragment>
             ))}
           </div>
         )
@@ -190,87 +255,30 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
         <>
           <div className={tagGridClass}>
             {allTags.map((tag: JavTagStat) => (
-              <TagCard
-                key={tag.key}
-                name={tag.name}
-                active={activeTag?.key === tag.key}
-                meta={t('jav:genreRec.worksCount', { count: tag.works })}
-                onClick={() => toggleTag(tag)}
-              />
+              <React.Fragment key={tag.key}>
+                <TagCard
+                  name={tag.name}
+                  active={activeTag?.key === tag.key}
+                  meta={t('jav:genreRec.worksCount', { count: tag.works })}
+                  onClick={() => toggleTag(tag)}
+                />
+                {activeTag?.key === tag.key ? worksPanel : null}
+              </React.Fragment>
             ))}
           </div>
           <Pagination
             page={tagPage}
             totalPages={totalTagPages}
-            onChange={setTagPage}
+            onChange={(next) => {
+              setTagPage(next);
+              setActiveTag(null);
+            }}
             prevLabel={t('jav:genreRec.prevPage')}
             nextLabel={t('jav:genreRec.nextPage')}
             totalLabel={t('jav:genreRec.totalTags', { count: allTotal })}
           />
         </>
       )}
-
-      {activeTag ? (
-        <div className="mt-3 border-t border-surface-100 pt-3 dark:border-surface-800/70">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <Chip tone="primary" size="sm" truncate>{activeTag.name}</Chip>
-              {noMore ? (
-                <span className="type-micro shrink-0 text-surface-400">{t('jav:genreRec.noMore')}</span>
-              ) : null}
-            </div>
-            <IconAction
-              icon={worksQuery.isFetching
-                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                : <RefreshCw className="h-3.5 w-3.5" />}
-              label={t('jav:genreRec.refreshWorks')}
-              onClick={worksQuery.refresh}
-              disabled={worksQuery.isFetching || noMore}
-            />
-          </div>
-
-          {worksQuery.isLoading ? (
-            <div className={clsx('grid gap-3', layout === 'page' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
-              {Array.from({ length: layout === 'page' ? 20 : 8 }).map((_, index) => <SkeletonCard key={index} />)}
-            </div>
-          ) : worksQuery.isError ? (
-            <p className="type-meta py-4 text-center">
-              <button
-                type="button"
-                onClick={worksQuery.refresh}
-                className="text-primary-600 hover:underline dark:text-primary-300"
-              >
-                {t('jav:genreRec.retry')}
-              </button>
-            </p>
-          ) : (works?.items.length ?? 0) === 0 ? (
-            <p className="type-meta py-4 text-center">{t('jav:genreRec.empty')}</p>
-          ) : (
-            <div className={clsx('grid gap-3', layout === 'page' ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
-              {works!.items.map((item) => (
-                <MediaCard
-                  key={item.code}
-                  orientation="tile"
-                  coverAspect="auto"
-                  cover={item.cover ? getProxyImageUrl(item.cover) : undefined}
-                  coverFallback={<Film className="h-6 w-6" />}
-                  title={item.title || item.code}
-                  badges={
-                    <>
-                      <Chip tone="neutral" size="xs">{item.code}</Chip>
-                      {item.isFavorite
-                        ? <Chip tone="success" size="xs">{t('jav:genreRec.badgeFavorited')}</Chip>
-                        : null}
-                    </>
-                  }
-                  meta={item.date ? <span className="truncate">{item.date}</span> : undefined}
-                  onSelect={() => onCodeClick(item.code)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
     </div>
   );
 

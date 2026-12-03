@@ -5,8 +5,8 @@
  * JavBus 是日文站，中文俗称/简繁体必须先经 normalizeActressKeyword 转成日文名。
  */
 
-import { getHtml, normalizeJavbusUrl, parseActressList, parseGrid, type JavItem } from '@/services/jav-utils';
-import { normalizeActressKeyword } from '@/services/actress-name-map';
+import { getHtml, normalizeJavbusUrl, parseActressList, parseGrid, type ActressListEntry, type JavItem } from '@/services/jav-utils';
+import { actressNameKey, normalizeActressKeyword } from '@/services/actress-name-map';
 import { mapWithConcurrency } from '@/utils';
 
 const JAVBUS_BASE = 'https://www.javbus.com';
@@ -122,6 +122,24 @@ const DETAIL_FETCH_CONCURRENCY = 3;
 const DETAIL_FETCH_GAP_MS = 120;
 
 /**
+ * 女优搜索候选：原始名优先，归一化名兜底。
+ *
+ * 库内演员名本来就是 JavBus 原名（如「藤森里穂」），opencc 简→日会把它误转成
+ * 「藤森裏穂」；先按原名搜索可避免整类名字查不到，中文简体输入再退回归一化名。
+ * 作品搜索页同时匹配标题，中文输入需归一化名优先，避免误命中标题。
+ */
+export function actressSearchCandidates(
+  keyword: string,
+  normalizedKeyword?: string,
+  options: { preferRaw?: boolean } = {}
+): string[] {
+  const raw = keyword.trim();
+  const normalized = (normalizedKeyword ?? normalizeActressKeyword(keyword)).trim();
+  const ordered = options.preferRaw === false ? [normalized, raw] : [raw, normalized];
+  return Array.from(new Set(ordered.filter(Boolean)));
+}
+
+/**
  * 搜索女优：/searchstar/ 取列表 → 并发抓前 N 个 star 页资料块
  *
  * 抛出异常仅在「资料源不可用」时（无响应 / 返回非 JavBus 结果页），
@@ -133,16 +151,19 @@ export async function fetchActresses(
 ): Promise<ActressProfile[]> {
   if (!keyword.trim()) return [];
 
-  const normalized = normalizedKeyword ?? normalizeActressKeyword(keyword);
-  const searchUrl = `${JAVBUS_BASE}/searchstar/${encodeURIComponent(normalized)}`;
-  const html = await getHtml(searchUrl, 15000);
+  let list: ActressListEntry[] = [];
+  for (const candidate of actressSearchCandidates(keyword, normalizedKeyword)) {
+    const searchUrl = `${JAVBUS_BASE}/searchstar/${encodeURIComponent(candidate)}`;
+    const html = await getHtml(searchUrl, 15000);
 
-  if (!html) throw new Error('女优资料源无响应（JavBus 连接失败）');
-  if (html.length < 500 || !/id="waterfall"/.test(html)) {
-    throw new Error('女优资料源返回异常内容');
+    if (!html) throw new Error('女优资料源无响应（JavBus 连接失败）');
+    if (html.length < 500 || !/id="waterfall"/.test(html)) {
+      throw new Error('女优资料源返回异常内容');
+    }
+
+    list = parseActressList(html, MAX_DETAIL_FETCH);
+    if (list.length > 0) break;
   }
-
-  const list = parseActressList(html, MAX_DETAIL_FETCH);
   if (list.length === 0) return []; // 真实未匹配
 
   const fetched = await mapWithConcurrency(list, DETAIL_FETCH_CONCURRENCY, async (entry, index) => {
@@ -176,16 +197,21 @@ export async function fetchActressWorks(
   keyword: string,
   normalizedKeyword?: string
 ): Promise<JavItem[]> {
-  const normalized = normalizedKeyword ?? normalizeActressKeyword(keyword);
-  if (!normalized.trim()) return [];
+  const candidates = actressSearchCandidates(keyword, normalizedKeyword, { preferRaw: false });
+  if (candidates.length === 0) return [];
 
-  const searchUrl = `${JAVBUS_BASE}/search/${encodeURIComponent(normalized)}`;
-  const html = await getHtml(searchUrl, 15000);
-  // 失败必须抛出：返回空数组会被上层当成「该女优没有作品」
-  if (!html) throw new Error('作品源无响应（JavBus 连接失败）');
-  if (html.length < 500) throw new Error('作品源返回异常内容');
+  for (const candidate of candidates) {
+    const searchUrl = `${JAVBUS_BASE}/search/${encodeURIComponent(candidate)}`;
+    const html = await getHtml(searchUrl, 15000);
+    // 失败必须抛出：返回空数组会被上层当成「该女优没有作品」
+    if (!html) throw new Error('作品源无响应（JavBus 连接失败）');
+    if (html.length < 500) throw new Error('作品源返回异常内容');
 
-  return parseGrid(html, 'javbus-actress-works').slice(0, JAVBUS_ACTRESS_WORKS_LIMIT);
+    const items = parseGrid(html, 'javbus-actress-works').slice(0, JAVBUS_ACTRESS_WORKS_LIMIT);
+    if (items.length > 0) return items;
+  }
+
+  return [];
 }
 
 // ── 女优详情展开（原地展开用）────────────────────────────
@@ -219,16 +245,16 @@ function parseStarWindowMax(html: string, starId: string): number {
 /** 同名条目优先，其次退回列表第一条（JavBus 搜索按相关度排序） */
 function pickActressEntry(
   list: Array<{ key: string; name: string; cover?: string }>,
-  keyword: string,
-  normalized: string
+  candidates: string[]
 ) {
-  const keys = new Set([keyword.trim().toLowerCase(), normalized.trim().toLowerCase()]);
-  return list.find((entry) => keys.has(entry.name.trim().toLowerCase())) ?? list[0];
+  const keys = new Set(candidates.map(actressNameKey));
+  return list.find((entry) => keys.has(actressNameKey(entry.name))) ?? list[0];
 }
 
 /**
  * 展开女优：/searchstar 定位 star → star 页同时取资料与指定页作品。
  *
+ * 搜索词按「原名 → 归一化名」依次尝试，避免 opencc 把日文原名误转后查无此人。
  * star 页结构异常时，第 1 页退回旧 /search 首屏与 /searchstar 资料，避免整块不可用；
  * 源站不可用时抛出异常，由上层区分「加载失败」与「没有作品」。
  */
@@ -237,20 +263,31 @@ export async function fetchActressDetail(
   normalizedKeyword: string | undefined,
   page: number
 ): Promise<ActressDetailData> {
-  const normalized = normalizedKeyword ?? normalizeActressKeyword(keyword);
-  const searchUrl = `${JAVBUS_BASE}/searchstar/${encodeURIComponent(normalized)}`;
-  const searchHtml = await getHtml(searchUrl, 15000);
-  if (!searchHtml) throw new Error('女优资料源无响应（JavBus 连接失败）');
-  if (searchHtml.length < 500 || !/id="waterfall"/.test(searchHtml)) {
-    throw new Error('女优资料源返回异常内容');
-  }
+  const candidates = actressSearchCandidates(keyword, normalizedKeyword);
+  let list: ActressListEntry[] = [];
+  let matchedKeyword = candidates[0] ?? keyword.trim();
 
-  const list = parseActressList(searchHtml, MAX_DETAIL_FETCH);
+  for (const candidate of candidates) {
+    const searchHtml = await getHtml(
+      `${JAVBUS_BASE}/searchstar/${encodeURIComponent(candidate)}`,
+      15000
+    );
+    if (!searchHtml) throw new Error('女优资料源无响应（JavBus 连接失败）');
+    if (searchHtml.length < 500 || !/id="waterfall"/.test(searchHtml)) {
+      throw new Error('女优资料源返回异常内容');
+    }
+
+    list = parseActressList(searchHtml, MAX_DETAIL_FETCH);
+    if (list.length > 0) {
+      matchedKeyword = candidate;
+      break;
+    }
+  }
   if (list.length === 0) {
-    return { works: [], page, maxPage: 1, hasMore: false, normalizedKeyword: normalized };
+    return { works: [], page, maxPage: 1, hasMore: false, normalizedKeyword: matchedKeyword };
   }
 
-  const entry = pickActressEntry(list, keyword, normalized);
+  const entry = pickActressEntry(list, candidates);
   const detailUrl = `${JAVBUS_BASE}/star/${entry.key}`;
   const targetUrl = page > 1 ? `${detailUrl}/${page}` : detailUrl;
   const html = await getHtml(targetUrl, 15000);
@@ -258,7 +295,7 @@ export async function fetchActressDetail(
   // star 页结构变化或拦截时，第 1 页退回旧的搜索页链路；后续页无法分页，直接报错
   if (!html || html.length < 500 || !/id="waterfall"/.test(html)) {
     if (page > 1) throw new Error('女优作品源返回异常内容');
-    return fallbackActressDetail(keyword, normalized, entry);
+    return fallbackActressDetail(keyword, matchedKeyword, entry);
   }
 
   let works = parseGrid(html, 'javbus-actress');
@@ -274,7 +311,7 @@ export async function fetchActressDetail(
 
   if (works.length === 0 && page <= 1) {
     try {
-      works = await fetchActressWorks(keyword, normalized);
+      works = await fetchActressWorks(keyword, matchedKeyword);
     } catch {
       // 作品区为空且搜索页也失败时保留空结果，资料仍可展示
     }
@@ -287,7 +324,7 @@ export async function fetchActressDetail(
     page,
     maxPage,
     hasMore: maxPage > page,
-    normalizedKeyword: normalized,
+    normalizedKeyword: matchedKeyword,
   };
 }
 
