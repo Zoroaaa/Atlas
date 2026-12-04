@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Film, Loader2, RefreshCw, ExternalLink, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useActressDetail } from '@/hooks';
+import { useActressDetail, useProxyUrl } from '@/hooks';
 import { getProxyImageUrl, normalizeImageUrl } from '@/utils/imageProxy';
 import { ProxyImage } from '@/components/ui';
 import { MediaCard, Chip, Pagination, Notice } from '@/components/workbench';
@@ -21,6 +21,7 @@ interface ActressDetailPanelProps {
 
 export const ActressDetailPanel: React.FC<ActressDetailPanelProps> = ({ name, onCodeClick, onClose }) => {
   const { t } = useTranslation(['jav']);
+  const toProxyUrl = useProxyUrl();
   const [page, setPage] = useState(1);
   const [profile, setProfile] = useState<ActressProfile | null>(null);
 
@@ -73,7 +74,7 @@ export const ActressDetailPanel: React.FC<ActressDetailPanelProps> = ({ name, on
             />
             {profile?.detailUrl ? (
               <a
-                href={profile.detailUrl}
+                href={toProxyUrl(profile.detailUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="type-micro inline-flex items-center gap-1 text-primary-500 hover:underline"

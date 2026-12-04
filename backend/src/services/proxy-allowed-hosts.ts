@@ -31,13 +31,16 @@ const EXTRA_ALLOWED_HOSTS = [
   'anilist.co',
   'myanimelist.net',
   'livechart.me',
-  // 影视：元数据与评分
+  // 影视：元数据、评分与备用检索站
   'themoviedb.org',
   'image.tmdb.org',
   'douban.com',
   'imdb.com',
   'letterboxd.com',
   'trakt.tv',
+  'yts.mx',
+  '1337x.to',
+  'lightbt.top',
   // 漫画 / 小说：API、封面与下载
   'mangadex.org',
   'mangaupdates.com',

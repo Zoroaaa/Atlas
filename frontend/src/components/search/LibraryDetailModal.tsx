@@ -16,6 +16,7 @@ import { CopyButton } from '@/components/ui/CopyButton';
 import { Chip, CountBadge, EmptyBlock, ResourceRow } from '@/components/workbench';
 import { libraryApi, apiClient } from '@/services/api';
 import { useToast } from '@/hooks/useNotification';
+import { useProxyUrl } from '@/hooks';
 import { useLibraryFavorite } from '@/hooks/useLibraryFavorite';
 import type { LibraryRecord, LibraryRecordSource, LibraryRecordType } from '@/services/api/library';
 import type { JavEntityKind, JavEntityLink, JavEntityTarget } from '@/types';
@@ -218,6 +219,7 @@ const JavBody: React.FC<{
   onPullExternal?: () => void;
   isPullingExternal?: boolean;
 }> = ({ record, t, onCodeClick, onActressClick, onPullExternal, isPullingExternal }) => {
+  const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const detailUrl = str(extra.detailUrl);
   const magnets = magnetSources(record);
@@ -310,7 +312,7 @@ const JavBody: React.FC<{
           />
           {detailUrl ? (
             <a
-              href={detailUrl}
+              href={toProxyUrl(detailUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"
@@ -387,6 +389,7 @@ const JavBody: React.FC<{
 };
 
 const AnimeBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, t }) => {
+  const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const magnets = magnetSources(record);
   const name = str(extra.name);
@@ -440,7 +443,7 @@ const AnimeBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
           ) : null}
           {subjectUrl ? (
             <a
-              href={subjectUrl}
+              href={toProxyUrl(subjectUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"
@@ -476,6 +479,7 @@ const AnimeBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
 };
 
 const MovieBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, t }) => {
+  const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const resources = record.sources.filter((s) => s.sourceUrl);
   const rating = num(extra.rating);
@@ -520,7 +524,7 @@ const MovieBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
           ) : null}
           {externalUrl ? (
             <a
-              href={externalUrl}
+              href={toProxyUrl(externalUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"
@@ -547,6 +551,7 @@ const MovieBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
 };
 
 const MangaBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, t }) => {
+  const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const status = str(extra.status);
   const id = str(extra.id);
@@ -580,7 +585,7 @@ const MangaBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
           </div>
           {mangadexUrl ? (
             <a
-              href={mangadexUrl}
+              href={toProxyUrl(mangadexUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"
@@ -605,6 +610,7 @@ const MangaBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
 };
 
 const NovelBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, t }) => {
+  const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const author = str(extra.author);
   const description = str(extra.description);
@@ -634,7 +640,7 @@ const NovelBody: React.FC<{ record: LibraryRecord; t: TFunction }> = ({ record, 
           ) : null}
           {detailUrl ? (
             <a
-              href={detailUrl}
+              href={toProxyUrl(detailUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-500 px-3 text-[11px] font-medium text-white transition-colors hover:bg-primary-600"

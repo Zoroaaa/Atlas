@@ -10,7 +10,7 @@ import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from '
 import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores';
-import { useIsDesktop } from '@/hooks';
+import { useIsDesktop, useProxyUrl } from '@/hooks';
 import { useJavEntityWorks } from '@/hooks/useJavEntityWorks';
 import type { JavEntityKind, JavEntityTarget } from '@/types';
 import { buildEntityApiPath, normalizeEntityKey } from '@/utils/javEntity';
@@ -43,6 +43,7 @@ export const JavEntityPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuthStore();
   const isDesktop = useIsDesktop();
+  const toProxyUrl = useProxyUrl();
   const isAdmin = isAuthenticated && user != null && (user.role === 'admin' || user.role === 'super_admin');
 
   const routeKind = params.kind;
@@ -144,7 +145,7 @@ export const JavEntityPage: React.FC = () => {
                   <FollowButton name={entity.name} entityType={entity.kind} entityPath={entity.path} />
                   {externalUrl ? (
                     <a
-                      href={externalUrl}
+                      href={toProxyUrl(externalUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex h-7 items-center gap-1 rounded-lg bg-surface-100 px-2 text-[11px] font-medium text-surface-600 transition-colors hover:bg-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-surface-700"

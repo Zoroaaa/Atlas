@@ -529,6 +529,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
                 <li>{t('nav:proxyConfirm.items.movie')}</li>
                 <li>{t('nav:proxyConfirm.items.manga')}</li>
                 <li>{t('nav:proxyConfirm.items.favorites')}</li>
+                <li>{t('nav:proxyConfirm.items.sourceBoard')}</li>
               </ul>
             </div>
           </div>

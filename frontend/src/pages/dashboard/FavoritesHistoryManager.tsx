@@ -28,7 +28,7 @@ import { Card, Button, Input, Badge, Modal, Loading, EmptyState } from '@/compon
 import { getBackendBaseUrl } from '@/constants';
 import { ProxyImage } from '@/components/ui';
 import { useToast } from '@/hooks/useNotification';
-import { useFavoritesPage, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, useFavoriteGroups, useCreateFavoriteGroup, useRenameFavoriteGroup, useReorderFavoriteGroups, useDeleteFavoriteGroup, useMoveFavoriteToGroup, useBatchMoveFavorites, useBatchDeleteFavorites, useSearchHistoryPage, useSearchHistoryStats, useClearSearchHistory, useDeleteSearchHistoryItem, useBatchDeleteSearchHistory } from '@/hooks';
+import { useFavoritesPage, useAddFavorite, useRemoveFavorite, useUpdateFavoriteStatus, useFavoriteGroups, useCreateFavoriteGroup, useRenameFavoriteGroup, useReorderFavoriteGroups, useDeleteFavoriteGroup, useMoveFavoriteToGroup, useBatchMoveFavorites, useBatchDeleteFavorites, useSearchHistoryPage, useSearchHistoryStats, useClearSearchHistory, useDeleteSearchHistoryItem, useBatchDeleteSearchHistory, useProxyUrl } from '@/hooks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Pagination } from '@/components/workbench';
 import { userApi } from '@/services/api';
@@ -64,6 +64,7 @@ const getProxyImageUrl = (url: string): string => {
 export const FavoritesManager: React.FC = () => {
   const toast = useToast();
   const { t } = useTranslation(['dashboard']);
+  const toProxyUrl = useProxyUrl();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<LibraryDetailTarget | null>(null);
   const goSearch = (keyword: string, type?: LibraryRecordType) => {
@@ -496,7 +497,7 @@ export const FavoritesManager: React.FC = () => {
                         />
                       </label>
                       <button
-                        onClick={() => window.open(favorite.url, '_blank')}
+                        onClick={() => window.open(toProxyUrl(favorite.url), '_blank')}
                         className="p-1.5 rounded-lg text-surface-400 hover:text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
                       >
                         <ExternalLink className="w-4 h-4" />

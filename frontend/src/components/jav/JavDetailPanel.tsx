@@ -20,6 +20,7 @@ import {
 import { ProxyImage, Modal } from '@/components/ui';
 import { PanelSection, ResourceRow, Chip, CountBadge, EmptyBlock, LoadingBlock, GroupedFilterBar } from '@/components/workbench';
 import { ShareToCommunityButton } from '@/components/community';
+import { useProxyUrl } from '@/hooks';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { sizeToBytes } from '@/utils/size';
 import { clsx } from 'clsx';
@@ -369,6 +370,7 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
 /** JAV 番号详情：加载/未找到/失败/成功四种状态与磁力操作 */
 export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, onClose, onRetry, onFavorite, isFavorited, isAuthenticated = true, onLoginRequired, onPullExternal, isPullingExternal = false, onCodeClick, onActressClick, showRankingHistory = false }) => {
   const { t } = useTranslation(['jav']);
+  const toProxyUrl = useProxyUrl();
   // 封面按真实比例自适应：横版封面独占一行完整展示，竖版封面与信息并排
   const [coverLandscape, setCoverLandscape] = useState(false);
   const [entityTarget, setEntityTarget] = useState<JavEntityTarget | null>(null);
@@ -603,7 +605,7 @@ export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, 
                 />
               </div>
               <a
-                href={detail.detailUrl}
+                href={toProxyUrl(detail.detailUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2 inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"

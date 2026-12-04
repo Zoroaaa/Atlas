@@ -11,6 +11,7 @@ import { getProxyImageUrl } from '@/utils/imageProxy';
 import { buildEntityPageHref } from '@/utils/javEntity';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { useJavEntityWorks } from '@/hooks/useJavEntityWorks';
+import { useProxyUrl } from '@/hooks';
 import type { JavEntityTarget } from '@/types';
 
 /** 实体类型对应的字段文案（复用详情卡片的字段名） */
@@ -36,6 +37,7 @@ export const JavEntityWorksPanel: React.FC<JavEntityWorksPanelProps> = ({
   onCodeClick,
 }) => {
   const { t } = useTranslation(['jav']);
+  const toProxyUrl = useProxyUrl();
   const { items, externalUrl, status, resolvedPath, reload } = useJavEntityWorks(entity);
 
   const title = entity ? t('jav:entity.title', { name: entity.name }) : '';
@@ -141,7 +143,7 @@ export const JavEntityWorksPanel: React.FC<JavEntityWorksPanelProps> = ({
 
           {externalUrl ? (
             <a
-              href={externalUrl}
+              href={toProxyUrl(externalUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11px] text-primary-500 hover:underline"

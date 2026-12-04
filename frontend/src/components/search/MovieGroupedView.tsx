@@ -16,6 +16,7 @@ import { sizeToBytes } from '@/utils/size';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { ProxyImage } from '@/components/ui';
+import { useProxyUrl } from '@/hooks';
 import {
   GroupedHeader,
   GroupedFilterBar,
@@ -131,6 +132,7 @@ function GroupedMovieCard({
   defaultExpanded: boolean;
 }) {
   const { t } = useTranslation(['search']);
+  const toProxyUrl = useProxyUrl();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [sortBy, setSortBy] = useState<SortKey>('seeders');
   const [filterQuality, setFilterQuality] = useState<FilterQuality>('all');
@@ -246,7 +248,7 @@ function GroupedMovieCard({
               </button>
             ) : null}
             <a
-              href={externalUrl}
+              href={toProxyUrl(externalUrl)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('search:movie.matchTitle')}
@@ -364,6 +366,7 @@ export const MovieGroupedView: React.FC<MovieGroupedViewProps> = ({
   workSort = 'default',
 }) => {
   const { t } = useTranslation(['search']);
+  const toProxyUrl = useProxyUrl();
   const grouped = data.grouped;
   if (!grouped) return null;
 
@@ -422,7 +425,7 @@ export const MovieGroupedView: React.FC<MovieGroupedViewProps> = ({
                   cover={group.subject.poster ? getProxyImageUrl(group.subject.poster) : undefined}
                   coverFallback={group.subject.mediaType === 'movie' ? <Film className="h-5 w-5" /> : <Tv2 className="h-5 w-5" />}
                   coverSize="sm"
-                  href={externalUrl}
+                  href={toProxyUrl(externalUrl)}
                   title={group.subject.title}
                   badges={
                     <>

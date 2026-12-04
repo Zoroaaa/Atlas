@@ -21,6 +21,7 @@ import { clsx } from 'clsx';
 import { sourceApi } from '@/services/api';
 import { HelpLink } from '@/components/workbench';
 import { useNotification } from '@/hooks/useNotification';
+import { useProxyUrl } from '@/hooks';
 import type {
   Category,
   MajorCategory,
@@ -87,6 +88,7 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
   const { t } = useTranslation(['sourceBoard', 'tabs']);
   const navigate = useNavigate();
   const notification = useNotification();
+  const toProxyUrl = useProxyUrl();
 
   // 所有写操作共用同一失败提示：避免各 handler 只写 finally 导致 Promise rejection 静默丢失
   const notifyActionFailed = useCallback(() => {
@@ -825,7 +827,9 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
                                 )}
                               </div>
                               <a
-                                href={item.homepageUrl || item.urlTemplate?.replace('{keyword}', '') || '#'}
+                                href={item.isSystem
+                                  ? toProxyUrl(item.homepageUrl || item.urlTemplate?.replace('{keyword}', '') || '#')
+                                  : item.homepageUrl || item.urlTemplate?.replace('{keyword}', '') || '#'}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title={t('sourceBoard:actions.open')}
@@ -1032,7 +1036,9 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
                     <dd className="min-w-0 truncate text-right">
                       {detail.source.homepageUrl ? (
                         <a
-                          href={detail.source.homepageUrl}
+                          href={detail.source.isSystem
+                            ? toProxyUrl(detail.source.homepageUrl)
+                            : detail.source.homepageUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-amber-600 hover:underline dark:text-amber-400"
@@ -1144,8 +1150,13 @@ export const SourceBoard: React.FC<SourceBoardProps> = ({ onBackToSearch }) => {
                   )}
                   <a
                     href={
-                      detail.source.homepageUrl ||
-                      detail.source.urlTemplate?.replace('{keyword}', '') || ''
+                      detail.source.isSystem
+                        ? toProxyUrl(
+                            detail.source.homepageUrl ||
+                              detail.source.urlTemplate?.replace('{keyword}', '') || ''
+                          )
+                        : detail.source.homepageUrl ||
+                          detail.source.urlTemplate?.replace('{keyword}', '') || ''
                     }
                     target="_blank"
                     rel="noopener noreferrer"

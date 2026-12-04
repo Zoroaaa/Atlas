@@ -41,7 +41,7 @@ export const proxyConfig = {
   } as const,
 };
 
-/** 把绝对 URL 改写成代理 URL；非法或空输入原样返回，避免产生坏链接。 */
+/** 把绝对 http(s) URL 改写成代理 URL；非法、非 http(s) 或空输入原样返回，避免产生坏链接。 */
 export function convertToProxyUrl(originalUrl: string, proxyServer?: string): string {
   const server = proxyServer || proxyConfig.proxyServer;
   if (!originalUrl || typeof originalUrl !== 'string') {
@@ -49,7 +49,11 @@ export function convertToProxyUrl(originalUrl: string, proxyServer?: string): st
   }
 
   try {
-    new URL(originalUrl);
+    const parsed = new URL(originalUrl);
+    // magnet、blob 等协议无法也不应经过网页代理，原样保留
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return originalUrl;
+    }
     return `${server}/${originalUrl}`;
   } catch {
     return originalUrl;

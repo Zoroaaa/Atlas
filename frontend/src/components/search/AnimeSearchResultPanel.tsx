@@ -25,6 +25,7 @@ import { FollowButton } from '@/components/follow/FollowButton';
 import { ShareToCommunityButton } from '@/components/community';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
+import { useProxyUrl } from '@/hooks';
 import {
   PanelSection,
   PanelHeader,
@@ -110,6 +111,7 @@ function NyaaCard({ item }: { item: NyaaTorrent }) {
 
 function MikanCard({ item }: { item: MikanItem }) {
   const { t } = useTranslation(['search']);
+  const toProxyUrl = useProxyUrl();
   return (
     <ResourceRow
       badges={
@@ -132,7 +134,7 @@ function MikanCard({ item }: { item: MikanItem }) {
         <>
           {!item.magnet && item.detailUrl ? (
             <a
-              href={item.detailUrl}
+              href={toProxyUrl(item.detailUrl)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('search:anime.dmhyDetail')}
@@ -150,6 +152,7 @@ function MikanCard({ item }: { item: MikanItem }) {
 
 function DmhyCard({ item }: { item: DmhyItem }) {
   const { t } = useTranslation(['search']);
+  const toProxyUrl = useProxyUrl();
   return (
     <ResourceRow
       badges={<Chip tone="source" size="xs">DMHY</Chip>}
@@ -171,7 +174,7 @@ function DmhyCard({ item }: { item: DmhyItem }) {
         <>
           {item.detailUrl ? (
             <a
-              href={item.detailUrl}
+              href={toProxyUrl(item.detailUrl)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('search:anime.dmhyDetail')}
@@ -344,6 +347,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
   onLoginRequired,
 }) => {
   const { t } = useTranslation(['search']);
+  const toLink = (url: string) => (isProxyEnabled ? convertToProxyUrl(url) : url);
   const { sort: workSort, setSort: setWorkSort } = useResultControls<AnimeWorkSort, never>({
     sortValues: ANIME_WORK_SORTS,
     defaultSort: 'default',
@@ -520,7 +524,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
               count={bgmList.length > 0 ? <CountBadge>{bgmList.length}</CountBadge> : undefined}
               actions={
                 <a
-                  href={`https://bgm.tv/search/${encodeURIComponent(data.keyword)}`}
+                  href={toLink(`https://bgm.tv/search/${encodeURIComponent(data.keyword)}`)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="type-micro text-primary-500 hover:underline"
@@ -566,7 +570,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
                       <span className="text-[12px] font-semibold text-surface-800 dark:text-surface-200">Nyaa</span>
                       <CountBadge>{nyaaList.length}</CountBadge>
                     </div>
-                    <a href={`https://nyaa.si/?f=0&c=1_0&q=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
+                    <a href={toLink(`https://nyaa.si/?f=0&c=1_0&q=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
                       {t('search:anime.nyaaSearch')}
                     </a>
                   </div>
@@ -592,7 +596,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
                         <span className="text-[12px] font-semibold text-surface-800 dark:text-surface-200">AnimeTosho</span>
                         <CountBadge>{atosList.length}</CountBadge>
                       </div>
-                      <a href={`https://feed.animetosho.org/json?filter=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
+                      <a href={toLink(`https://feed.animetosho.org/json?filter=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
                         {t('search:anime.atSearch')}
                       </a>
                     </div>
@@ -619,7 +623,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
                         <span className="text-[12px] font-semibold text-surface-800 dark:text-surface-200">Mikan</span>
                         <CountBadge>{mikanList.length}</CountBadge>
                       </div>
-                      <a href={`https://mikanani.me/RSS/Search?searchstr=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
+                      <a href={toLink(`https://mikanani.me/RSS/Search?searchstr=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
                         {t('search:anime.mikanSearch')}
                       </a>
                     </div>
@@ -646,7 +650,7 @@ export const AnimeSearchResultPanel: React.FC<AnimeSearchResultPanelProps> = ({
                         <span className="text-[12px] font-semibold text-surface-800 dark:text-surface-200">DMHY</span>
                         <CountBadge>{dmhyList.length}</CountBadge>
                       </div>
-                      <a href={`https://share.dmhy.org/topics/list?keyword=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
+                      <a href={toLink(`https://share.dmhy.org/topics/list?keyword=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="type-micro text-primary-500 hover:underline">
                         {t('search:anime.dmhySearch')}
                       </a>
                     </div>

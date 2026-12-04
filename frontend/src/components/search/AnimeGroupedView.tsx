@@ -18,6 +18,7 @@ import { ProxyImage } from '@/components/ui';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { sizeToBytes } from '@/utils/size';
 import { convertToProxyUrl } from '@/services/proxy';
+import { useProxyUrl } from '@/hooks';
 import {
   GroupedHeader,
   GroupedFilterBar,
@@ -64,6 +65,7 @@ type FilterQuality = 'all' | '4K' | '1080p' | '720p';
 
 function UnifiedResourceCard({ item }: { item: AnimeUnifiedResource }) {
   const { t } = useTranslation(['search']);
+  const toProxyUrl = useProxyUrl();
   const quality = extractQuality(item.title);
   const sourceTone = (source: string): ChipTone =>
     source === 'mikan' ? 'success' : source === 'animetosho' ? 'accent' : source === 'dmhy' ? 'warning' : 'source';
@@ -88,7 +90,7 @@ function UnifiedResourceCard({ item }: { item: AnimeUnifiedResource }) {
           </a>
         ) : (
           <a
-            href={item.detailUrl || undefined}
+            href={item.detailUrl ? toProxyUrl(item.detailUrl) : undefined}
             target="_blank"
             rel="noopener noreferrer"
             className="block truncate text-[12px] text-surface-500 hover:underline dark:text-surface-400"

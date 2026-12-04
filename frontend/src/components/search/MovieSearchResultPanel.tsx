@@ -148,6 +148,7 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
   onLoginRequired,
 }) => {
   const { t } = useTranslation(['search']);
+  const toLink = (url: string) => (isProxyEnabled ? convertToProxyUrl(url) : url);
   const { sort: workSort, setSort: setWorkSort } = useResultControls<MovieWorkSort, never>({
     sortValues: MOVIE_WORK_SORTS,
     defaultSort: 'default',
@@ -422,7 +423,7 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
                 title={t('search:movie.matchTitle')}
                 actions={
                   <a
-                    href={isProxyEnabled ? convertToProxyUrl(getExternalUrl(selectedItem)) : getExternalUrl(selectedItem)}
+                    href={toLink(getExternalUrl(selectedItem))}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-8 w-8 items-center justify-center rounded-lg text-surface-400 hover:bg-primary-50 hover:text-primary-500 dark:hover:bg-primary-900/20"
@@ -501,9 +502,9 @@ export const MovieSearchResultPanel: React.FC<MovieSearchResultPanelProps> = ({
                   hint={
                     <>
                       {t('search:movie.searchExternal')}
-                      <a href={`https://yts.mx/movies?query_term=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">YTS</a>·
-                      <a href={`https://1337x.to/search/${encodeURIComponent(data.keyword)}/1/`} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">1337x</a>·
-                      <a href={`https://www.lightbt.top/search?q=${encodeURIComponent(data.keyword)}`} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">LightBT</a>
+                      <a href={toLink(`https://yts.mx/movies?query_term=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">YTS</a>·
+                      <a href={toLink(`https://1337x.to/search/${encodeURIComponent(data.keyword)}/1/`)} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">1337x</a>·
+                      <a href={toLink(`https://www.lightbt.top/search?q=${encodeURIComponent(data.keyword)}`)} target="_blank" rel="noopener noreferrer" className="mx-1 text-primary-500 hover:underline">LightBT</a>
                     </>
                   }
                   className="bg-transparent"

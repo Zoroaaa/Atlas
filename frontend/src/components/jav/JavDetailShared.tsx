@@ -123,6 +123,9 @@ export const JavPlayOnlineEntry: React.FC<{ code?: string; className?: string }>
           <p className="text-xs text-surface-500 dark:text-surface-400">
             {t('jav:detail.playOnlineHint', { code: playCode })}
           </p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-300">
+            {t('jav:detail.playOnlineExternalHint')}
+          </p>
           <div className="space-y-1.5">
             {JAV_PLAY_PLATFORMS.map((platform) => {
               const url = buildJavPlayUrl(platform, playCode);

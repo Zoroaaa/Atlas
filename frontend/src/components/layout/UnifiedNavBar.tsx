@@ -521,6 +521,7 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
                 <li>{t('nav:proxyConfirm.items.movie')}</li>
                 <li>{t('nav:proxyConfirm.items.manga')}</li>
                 <li>{t('nav:proxyConfirm.items.favorites')}</li>
+                <li>{t('nav:proxyConfirm.items.sourceBoard')}</li>
               </ul>
             </div>
           </div>

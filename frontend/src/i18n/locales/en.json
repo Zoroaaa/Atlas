@@ -132,11 +132,12 @@
       "title": "Enable Access Proxy",
       "description": "After enabling, the following accesses will be forwarded through the Atlas proxy:",
       "items": {
-        "jav": "JAV search result access",
-        "anime": "Anime search result access",
-        "movie": "Movie search result access",
-        "manga": "Manga search result access",
-        "favorites": "Third-party links in my favorites"
+        "jav": "JAV search results and details",
+        "anime": "Anime search results and resource details",
+        "movie": "Movie search results and details",
+        "manga": "Manga search results and details",
+        "favorites": "Third-party links in favorites and browsing history",
+        "sourceBoard": "System source homepages on the source board"
       },
       "purpose": "Designed to resolve access failures to third-party websites caused by network restrictions",
       "cancel": "Cancel",
@@ -2865,6 +2866,7 @@
       "playOnline": "Watch online",
       "playOnlineTitle": "Choose a platform",
       "playOnlineHint": "Pick a platform to open {{code}} on a third-party site in a new tab",
+      "playOnlineExternalHint": "These platforms require external network access; the Atlas proxy does not cover online playback.",
       "playOnlineEntryHint": "Available on {{platforms}}"
     },
     "entity": {
@@ -4687,7 +4689,7 @@
         "features": [
           "Open source: click “Go” or the external-link button to open the original site in a new tab.",
           "Favorite: after signing in, click the heart; click again to remove it. The detail card header also has a favorite button.",
-          "Proxy: with the top-bar proxy on, sources and images are fetched through it, and the button color changes.",
+          "Proxy: with the top-bar proxy on, search results, detail pages, favorites, and system source homepages on the source board are forwarded through it; the button color also changes.",
           "Share to community: JAV detail pages, the favorites panel, and the follow feed all offer sharing with a comment and tags.",
           "Details and playback: JAV results open the local library detail card, where you can pick an online playback platform."
         ],
@@ -5391,11 +5393,11 @@
         "title": "Sources will not open or fail to load",
         "summary": "When a source will not open, images are missing, or details fail to load, try these.",
         "caveats": [
-          "Turn on the proxy: for restricted sources, try the top-bar proxy first. The proxy requires an Atlas login and only supports indexed system source sites.",
+          "Turn on the proxy: for restricted sources, try the top-bar proxy first. The proxy requires an Atlas login and covers search results, detail pages, favorites, and system source homepages; personally added sources are not included in the proxy allowlist.",
           "Try another source: an item often has several sources.",
           "Retry: use retry when details fail; if it still fails, go back and search again.",
           "Missing images: this is usually hotlink protection or network trouble; refresh or turn on the proxy. Covers use the site cache, so the second load is usually faster.",
-          "Playback will not open: try another platform or use the magnet link directly.",
+          "Playback will not open: online playback platforms require external network access and are not covered by the Atlas proxy; try another platform or use the magnet link directly.",
           "Proxy confirmation: the first time you enable the proxy a dialog explains it, and it only takes effect after you confirm."
         ]
       },
