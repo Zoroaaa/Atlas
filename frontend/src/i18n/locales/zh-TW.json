@@ -3894,6 +3894,7 @@
     },
     "novel": {
       "sourceQishu": "奇書網 · TXT直連",
+      "sourceBiquge": "筆趣閣 · TXT直連",
       "proxyAccessible": "代理可訪問",
       "unfavorite": "取消收藏",
       "favorite": "收藏",
@@ -3906,10 +3907,11 @@
       "downloadFromHint": "同一本書在 {{source}} 的下載入口",
       "downloadTxt": "下載 TXT",
       "downloadTxtHint": "直接下載 TXT 檔案",
-      "totalResults": "共 {{count}} 條結果 · 來源 知軒藏書 + 奇書網",
+      "totalResults": "共 {{count}} 條結果 · 來源 知軒藏書 + 奇書網 + 筆趣閣",
       "refresh": "重新整理",
       "zxcsError": "知軒藏書抓取失敗：{{error}}",
       "qishuError": "奇書網抓取失敗：{{error}}",
+      "bqzwxError": "筆趣閣抓取失敗：{{error}}",
       "empty": "沒有找到相關電子書",
       "sort": "排序",
       "sortDefault": "預設",
@@ -4780,7 +4782,7 @@
         "summary": "漫畫和小說依章節或書目資訊展示，便於繼續閱讀或收藏。",
         "features": [
           "漫畫：展示可讀語言、更新狀態與來源連結；沒有中文譯本時會在卡片上標註「暫無中文譯本」。",
-          "小說：同一本書在多個站點出現時會合併成一條，並列出各站下載入口。",
+          "小說：從知軒藏書、奇書網、筆趣閣抓取 TXT 直連；同一本書在多個站點出現時會合併成一條，並列出各站下載入口。",
           "收藏：登入後可收藏，之後在個人中心統一管理。"
         ],
         "steps": [

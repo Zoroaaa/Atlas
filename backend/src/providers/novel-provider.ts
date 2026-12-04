@@ -1,7 +1,7 @@
 /**
  * NovelProvider — 小说搜索适配器，实现 SearchProvider 接口并注册到 providerRegistry。
  *
- * 包装 novel-search.ts 的 searchNovel：抓取知轩藏书、奇书网的搜索/详情页。
+ * 包装 novel-search.ts 的 searchNovel：抓取知轩藏书、奇书网、笔趣阁的搜索/详情页。
  * 额外注入按用户过滤的多源跳转卡片（与 JAV 机制一致），但保持 total 为小说条数（前端分页依赖）。
  */
 import {

@@ -1,5 +1,5 @@
 /**
- * 小说搜索服务：抓取知轩藏书与奇书网的 HTML 搜索页/详情页，产出可直接下载的 TXT 条目。
+ * 小说搜索服务：抓取知轩藏书、奇书网与笔趣阁的 HTML 搜索页/详情页，产出可直接下载的 TXT 条目。
  *
  * 类型契约：NovelItem / NovelSearchResult 与 frontend/src/types/search.ts 同步。
  * 跳转卡片源（Z-Library、Anna's Archive 等）不在此抓取，由 search.ts 路由从
@@ -29,6 +29,14 @@ const ZXCS_DOMAIN = 'zxcs.zip';
  */
 const QSX_ORIGIN = 'https://www.qishuxia.com';
 
+/**
+ * 笔趣阁（biqugezwx.com）
+ * - 搜索页 GET /modules/article/search.php?searchkey={kw}，UTF-8，一次返回全部命中（无分页参数）
+ * - 详情页 /{bookId}/，含封面/作者/简介/分类/状态
+ * - TXT 直链 /modules/article/packdown.php?aid={bookId}，实测约 6MB text/plain，无 cookie/JS 校验
+ */
+const BQZWX_ORIGIN = 'https://www.biqugezwx.com';
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 const FETCH_HEADERS = {
   'User-Agent': UA,
@@ -46,6 +54,12 @@ const ZXCS_HEADERS = {
 const QSX_HEADERS = {
   ...FETCH_HEADERS,
   'Referer': `${QSX_ORIGIN}/`,
+} as Record<string, string>;
+
+/** 笔趣阁请求头（Referer 防盗链） */
+const BQZWX_HEADERS = {
+  ...FETCH_HEADERS,
+  'Referer': `${BQZWX_ORIGIN}/`,
 } as Record<string, string>;
 
 /** 单次请求超时（ms） */
@@ -182,7 +196,7 @@ async function writeDetailCache(key: string, item: NovelItem): Promise<void> {
 
 /** 站点内书籍详情：先查缓存，未命中才抓详情页 */
 async function loadNovelDetail(
-  site: 'zxcs' | 'qishu',
+  site: 'zxcs' | 'qishu' | 'bqzwx',
   bookId: string,
   loader: () => Promise<NovelItem | null>,
 ): Promise<NovelItem | null> {
@@ -553,6 +567,134 @@ async function searchQishuNovel(keyword: string, page: number, deadline: Deadlin
   }
 }
 
+// ── 笔趣阁（biqugezwx.com）──────────────────────────────
+
+export interface BqzwxSearchRow {
+  bookId: string;
+  bookUrl: string;
+  title: string;
+  author: string;
+  intro: string;
+}
+
+/** 搜索页解析：结果块为 .bookbox > .bookinfo（书名/作者/简介），列表页不含封面与分类 */
+export function parseBqzwxSearchResults(html: string): BqzwxSearchRow[] {
+  const rows: BqzwxSearchRow[] = [];
+  const seen = new Set<string>();
+  const blockRe = /<div class="bookbox">[\s\S]*?<h4 class="bookname"><a href="([^"]+)"[^>]*>([\s\S]*?)<\/a><\/h4>[\s\S]*?<div class="author">作者：([\s\S]*?)<\/div>[\s\S]*?<div class="update"><span>简介：<\/span>([\s\S]*?)<\/div>/g;
+
+  for (const m of html.matchAll(blockRe)) {
+    const bookId = m[1].match(/\/(\d+)\/?/)?.[1];
+    if (!bookId || seen.has(bookId)) continue;
+    seen.add(bookId);
+    rows.push({
+      bookId,
+      bookUrl: m[1].startsWith('http') ? m[1] : `${BQZWX_ORIGIN}/${bookId}/`,
+      title: decodeEntities(stripTags(m[2])).trim(),
+      author: decodeEntities(stripTags(m[3])).trim(),
+      intro: decodeEntities(stripTags(m[4])).replace(/\s+/g, ' ').replace(/\.{3,}$/, '').trim(),
+    });
+  }
+
+  return rows;
+}
+
+/** 详情页解析；字段缺失时回退搜索页行数据，保证卡片至少可下载。 */
+export function parseBqzwxDetailPage(html: string, row: BqzwxSearchRow): NovelItem {
+  const title = firstMatch(html, /<div class="itemtxt">[\s\S]{0,400}?<h1>[\s\S]{0,300}?<a href="\/\d+\/#dir">([^<]+)<\/a>/i)
+    || row.title;
+  const author = firstMatch(html, /authorarticle\.php\?author=[^"]*">作者：([^<]+)<\/a>/i) || row.author;
+
+  // 状态与分类固定为 itemtxt 下的前两个 span（已完结/连载中 + 分类）
+  const status = firstMatch(html, /<div class="itemtxt">[\s\S]{0,600}?<p>\s*<span>([^<]+)<\/span>/i);
+  const category = firstMatch(html, /<div class="itemtxt">[\s\S]{0,600}?<p>\s*<span>[^<]+<\/span>\s*<span>([^<]+)<\/span>/i);
+
+  const cover = firstMatch(html, /<div class="item">\s*<a[^>]*><img[^>]+src="([^"]+)"/i);
+  const introRaw = firstMatch(html, /<div class="des bb"[^>]*>([\s\S]*?)<\/div>/i);
+  const description = introRaw ? decodeEntities(stripTags(introRaw)).replace(/\s+/g, ' ').trim() : row.intro;
+  const lastUpdate = firstMatch(html, /<h2 id="dir"><span>更新时间：([^<]+)<\/span>/i);
+
+  return {
+    id: row.bookId,
+    title,
+    author,
+    description,
+    publisher: '笔趣阁',
+    cover,
+    language: '中文',
+    format: 'TXT',
+    // 详情页不显示 TXT 文件大小，不编造
+    size: '',
+    year: lastUpdate.slice(0, 4),
+    category: [status, category, lastUpdate && `更新 ${lastUpdate}`].filter(Boolean).join(' / '),
+    source: '笔趣阁',
+    // packdown 返回整本 TXT（实测约 6MB），比 /{id}/txt.html 分段页更适合作为下载入口
+    detailUrl: `${BQZWX_ORIGIN}/modules/article/packdown.php?aid=${row.bookId}`,
+    siteUrl: `${BQZWX_ORIGIN}/${row.bookId}/`,
+  };
+}
+
+/**
+ * 笔趣阁搜索：搜索页一次返回全部命中（无分页参数），按页切片后再抓详情，
+ * 与奇书网的 page/hasMore 契约保持一致，避免每页重复抓全部详情。
+ */
+async function searchBqzwxNovel(keyword: string, page: number, deadline: Deadline): Promise<NovelSourceResult> {
+  try {
+    const searchUrl = `${BQZWX_ORIGIN}/modules/article/search.php?searchkey=${encodeURIComponent(keyword)}`;
+    const r = await fetchHtml(searchUrl, BQZWX_HEADERS, deadline.slice(FETCH_TIMEOUT));
+    if (!r.ok) {
+      return {
+        items: [],
+        error: sanitizeError(`bqzwx_http_${r.status}`),
+        errorKind: classifySearchError(`bqzwx_http_${r.status}`) ?? undefined,
+        hasMore: false,
+      };
+    }
+
+    const all = parseBqzwxSearchResults(await r.text());
+    if (!all.length) return { items: [], error: null, hasMore: false };
+
+    const start = (page - 1) * NOVEL_PAGE_SIZE;
+    const slice = all.slice(start, start + NOVEL_PAGE_SIZE);
+    const hasMore = all.length > start + NOVEL_PAGE_SIZE;
+
+    let truncated = false;
+    const items = await mapWithConcurrency(slice, DETAIL_CONCURRENCY, async (row) => {
+      if (deadline.expired()) {
+        truncated = true;
+        return null;
+      }
+      try {
+        return await loadNovelDetail('bqzwx', row.bookId, async () => {
+          const dr = await fetchHtml(`${BQZWX_ORIGIN}/${row.bookId}/`, BQZWX_HEADERS, deadline.slice(FETCH_TIMEOUT));
+          if (!dr.ok) return null;
+          return parseBqzwxDetailPage(await dr.text(), row);
+        });
+      } catch {
+        return null;
+      }
+    });
+
+    const found = items.filter((item): item is NovelItem => item !== null);
+    return {
+      items: found,
+      error: found.length || truncated ? null : '详情页解析失败',
+      errorKind: found.length || truncated ? undefined : 'PARSE_FAILED',
+      hasMore,
+      truncated,
+    };
+  } catch (e) {
+    const errorMessage = e instanceof Error ? e.message : 'unknown';
+    console.error('[novel-search] bqzwx error:', errorMessage);
+    return {
+      items: [],
+      error: sanitizeError(errorMessage),
+      errorKind: classifySearchError(errorMessage) ?? 'SOURCE_UNAVAILABLE',
+      hasMore: false,
+    };
+  }
+}
+
 // ── 搜索入口 ─────────────────────────────────────────────
 
 // ── 跨站合并与封面补齐 ───────────────────────────────────
@@ -732,7 +874,7 @@ export async function searchLocalNovels(
   }
 }
 
-/** 小说搜索主入口：两站并发抓取，任一源失败只记录该源错误。 */
+/** 小说搜索主入口：三站并发抓取，任一源失败只记录该源错误。 */
 export async function searchNovel(
   keyword: string,
   page: number,
@@ -743,19 +885,23 @@ export async function searchNovel(
   const deadline = createDeadline(budgetMs);
 
   // 熔断：连续失败的站点在冷却期内直接跳过，不再让整次搜索陪它等超时
-  const [zxcsOpen, qishuOpen] = await Promise.all([
+  const [zxcsOpen, qishuOpen, bqzwxOpen] = await Promise.all([
     isCircuitOpen('novel:zxcs'),
     isCircuitOpen('novel:qishu'),
+    isCircuitOpen('novel:bqzwx'),
   ]);
 
   // 封面请求与站点抓取并行：一次 600B 的请求，比「先抓完再补封面」省的尾部延迟更值
-  const [zxcsResult, qishuResult, covers] = await Promise.all([
+  const [zxcsResult, qishuResult, bqzwxResult, covers] = await Promise.all([
     zxcsOpen
       ? Promise.resolve<NovelSourceResult>({ items: [], error: null, hasMore: false, breakerOpen: true })
       : searchZxcsNovel(keyword, safePage, deadline),
     qishuOpen
       ? Promise.resolve<NovelSourceResult>({ items: [], error: null, hasMore: false, breakerOpen: true })
       : searchQishuNovel(keyword, safePage, deadline),
+    bqzwxOpen
+      ? Promise.resolve<NovelSourceResult>({ items: [], error: null, hasMore: false, breakerOpen: true })
+      : searchBqzwxNovel(keyword, safePage, deadline),
     fetchDoubanCovers(keyword, deadline.slice(3000)),
   ]);
 
@@ -766,19 +912,24 @@ export async function searchNovel(
   if (!qishuOpen) {
     void (qishuResult.error ? recordCircuitFailure('novel:qishu') : recordCircuitSuccess('novel:qishu'));
   }
+  if (!bqzwxOpen) {
+    void (bqzwxResult.error ? recordCircuitFailure('novel:bqzwx') : recordCircuitSuccess('novel:bqzwx'));
+  }
 
   const errors: Record<string, string | null> = {};
   if (zxcsResult.error) errors.zxcs = zxcsResult.error;
   if (qishuResult.error) errors.qishu = qishuResult.error;
+  if (bqzwxResult.error) errors.bqzwx = bqzwxResult.error;
 
   const errorKinds: Record<string, SearchErrorKind> = {};
   if (zxcsResult.errorKind) errorKinds.zxcs = zxcsResult.errorKind;
   if (qishuResult.errorKind) errorKinds.qishu = qishuResult.errorKind;
+  if (bqzwxResult.errorKind) errorKinds.bqzwx = bqzwxResult.errorKind;
 
-  // 两站 id 空间不同（zxcs 用站内书籍 ID，奇书网用数字 ID），落库 dedupKey 按站点前缀区分；
-  // 但展示层要合并：同一本书在两站各出现一次，用户会以为有两本。
+  // 三站 id 空间不同（zxcs 用站内书籍 ID，奇书网/笔趣阁用数字 ID），落库 dedupKey 按站点前缀区分；
+  // 但展示层要合并：同一本书在多站各出现一次，用户会以为有多本。
   let novels = applyDoubanCovers(
-    mergeNovelItems([...zxcsResult.items, ...qishuResult.items]),
+    mergeNovelItems([...zxcsResult.items, ...qishuResult.items, ...bqzwxResult.items]),
     covers,
   );
 
@@ -800,7 +951,11 @@ export async function searchNovel(
       : 'empty',
     count: r.items.length,
   });
-  const sources: Record<string, SourceStat> = { zxcs: toStat(zxcsResult), qishu: toStat(qishuResult) };
+  const sources: Record<string, SourceStat> = {
+    zxcs: toStat(zxcsResult),
+    qishu: toStat(qishuResult),
+    bqzwx: toStat(bqzwxResult),
+  };
 
   const diagnostics: SearchDiagnostics = buildDiagnostics({
     category: 'novel_sources',
@@ -825,7 +980,7 @@ export async function searchNovel(
     keyword,
     page: safePage,
     total: novels.length,
-    hasMore: zxcsResult.hasMore || qishuResult.hasMore,
+    hasMore: zxcsResult.hasMore || qishuResult.hasMore || bqzwxResult.hasMore,
     errors,
     errorKinds,
     novels,

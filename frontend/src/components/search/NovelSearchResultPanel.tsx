@@ -71,6 +71,7 @@ const NovelItemCard: React.FC<{
           {item.year ? <Chip tone="neutral" size="xs">{item.year}</Chip> : null}
           {item.language ? <Chip tone="success" size="xs">{item.language}</Chip> : null}
           {item.source === '奇书网' ? <Chip tone="warning" size="xs">{t('search:novel.sourceQishu')}</Chip> : null}
+          {item.source === '笔趣阁' ? <Chip tone="primary" size="xs">{t('search:novel.sourceBiquge')}</Chip> : null}
           {isProxyEnabled ? (
             <Chip tone="proxy" size="xs">
               <ShieldCheck className="h-2.5 w-2.5" />
@@ -229,6 +230,7 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
   const isFavorited = (id: string) => favorites.some((favorite) => favorite.url?.includes(id));
   const zxcsError = data.errors?.zxcs;
   const qishuError = data.errors?.qishu;
+  const bqzwxError = data.errors?.bqzwx;
 
   return (
     <ResultPanelShell
@@ -255,9 +257,10 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
         <>
           {zxcsError ? <Notice tone="warning" className="mb-3">{t('search:novel.zxcsError', { error: zxcsError })}</Notice> : null}
           {qishuError ? <Notice tone="warning" className="mb-3">{t('search:novel.qishuError', { error: qishuError })}</Notice> : null}
+          {bqzwxError ? <Notice tone="warning" className="mb-3">{t('search:novel.bqzwxError', { error: bqzwxError })}</Notice> : null}
         </>
       }
-      isEmpty={list.length === 0 && !zxcsError && !qishuError}
+      isEmpty={list.length === 0 && !zxcsError && !qishuError && !bqzwxError}
       empty={<EmptyBlock icon={<BookOpen className="h-7 w-7" />} title={t('search:novel.empty')} className="bg-transparent" />}
       pagination={{
         page: localPage,

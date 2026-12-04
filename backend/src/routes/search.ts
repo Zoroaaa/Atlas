@@ -125,7 +125,7 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
         const SEARCH_CACHE_TTL = 10 * 60;
         // 响应体结构版本：新增字段/改判定逻辑时递增，避免 TTL 内继续返回旧结构。
         // 只在「旧结构会让前端或少字段、或判定结果已变」时递增，不要为了改文案而刷。
-        const SEARCH_CACHE_VERSION = 3;
+        const SEARCH_CACHE_VERSION = 4;
 
         // JAV / Novel 的响应体含「按用户过滤的搜索源列表」（用户启用项 + 用户私有源），
         // 属于用户态数据，必须按用户隔离缓存键，否则不同用户会互相串源列表。

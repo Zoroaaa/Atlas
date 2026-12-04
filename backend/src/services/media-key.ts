@@ -55,6 +55,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'covers1.z-lib.sk',
   'www.xqishuta.org',
   'www.qishuxia.com',
+  'img.biqugezwx.com',
   'www.minnano-av.com',
   'pics.dmm.co.jp',
   'image.mgstage.com',
@@ -90,6 +91,7 @@ export function coverNamespaceForHost(hostname: string): CoverNamespace {
   if (host.includes('annas-archive.') || host.startsWith('covers.z-lib.') || host.startsWith('covers1.z-lib.')) {
     return 'novel';
   }
+  if (host === 'img.biqugezwx.com') return 'novel';
   if (host === 'www.minnano-av.com') return 'person';
   return 'misc';
 }

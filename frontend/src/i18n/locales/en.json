@@ -3894,6 +3894,7 @@
     },
     "novel": {
       "sourceQishu": "Qishu · TXT direct link",
+      "sourceBiquge": "Biquge · TXT direct link",
       "proxyAccessible": "Proxy accessible",
       "unfavorite": "Unfavorite",
       "favorite": "Favorite",
@@ -3906,10 +3907,11 @@
       "downloadFromHint": "Download link for the same book on {{source}}",
       "downloadTxt": "Download TXT",
       "downloadTxtHint": "Download the TXT file directly",
-      "totalResults": "{{count}} results · Sources: Zhixuan Books + Qishu",
+      "totalResults": "{{count}} results · Sources: Zhixuan Books + Qishu + Biquge",
       "refresh": "Refresh",
       "zxcsError": "Zhixuan Books scrape failed: {{error}}",
       "qishuError": "Qishu scrape failed: {{error}}",
+      "bqzwxError": "Biquge scrape failed: {{error}}",
       "empty": "No matching ebooks found",
       "sort": "Sort",
       "sortDefault": "Default",
@@ -4780,7 +4782,7 @@
         "summary": "Manga and novels show chapters or bibliographic details so you can keep reading or save them.",
         "features": [
           "Manga: readable languages, update status, and source links; titles without a Chinese translation are marked \"No Chinese translation\".",
-          "Novels: the same book found on several sites is merged into one entry listing every download source.",
+          "Novels: TXT direct links are scraped from Zhixuan Books, Qishu, and Biquge; the same book found on several sites is merged into one entry listing every download source.",
           "Favorites: save after signing in and manage everything in the Account Center."
         ],
         "steps": [

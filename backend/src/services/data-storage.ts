@@ -616,8 +616,8 @@ export async function persistDataRecord(
             });
           }
 
-          // 两个站点 id 都是纯数字，必须带站点前缀，否则跨站碰撞会合并成同一条记录
-          const siteKey = first.source === '奇书网' ? 'qishu' : 'zxcs';
+          // 三个站点 id 都是纯数字，必须带站点前缀，否则跨站碰撞会合并成同一条记录
+          const siteKey = first.source === '奇书网' ? 'qishu' : first.source === '笔趣阁' ? 'bqzwx' : 'zxcs';
           writes.push({
             payload: {
               recordType: 'novel',

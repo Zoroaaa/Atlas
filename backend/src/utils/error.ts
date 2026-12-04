@@ -12,6 +12,7 @@ const ERROR_MAP: Array<{ pattern: RegExp; message: string }> = [
   { pattern: /dmhy_blocked|dmhy_http_/i, message: 'DMHY 数据源暂时不可用' },
   { pattern: /zxcs_http_/i, message: '知轩藏书请求失败' },
   { pattern: /qishu_blocked|qishu_http_|qishu_empty_page/i, message: '奇书网数据源暂时不可用' },
+  { pattern: /bqzwx_http_/i, message: '笔趣阁请求失败' },
   { pattern: /TMDB error|tmdb_ext_http_/i, message: '元数据服务暂时不可用' },
   { pattern: /TPB:/i, message: 'TPB 资源搜索失败' },
   { pattern: /eztv_http_/i, message: 'EZTV 剧集资源暂不可用' },

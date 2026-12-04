@@ -3894,6 +3894,7 @@
     },
     "novel": {
       "sourceQishu": "奇书网 · TXT直链",
+      "sourceBiquge": "笔趣阁 · TXT直链",
       "proxyAccessible": "代理可访问",
       "unfavorite": "取消收藏",
       "favorite": "收藏",
@@ -3906,10 +3907,11 @@
       "downloadFromHint": "同一本书在 {{source}} 的下载入口",
       "downloadTxt": "下载 TXT",
       "downloadTxtHint": "直接下载 TXT 文件",
-      "totalResults": "共 {{count}} 条结果 · 来源 知轩藏书 + 奇书网",
+      "totalResults": "共 {{count}} 条结果 · 来源 知轩藏书 + 奇书网 + 笔趣阁",
       "refresh": "刷新",
       "zxcsError": "知轩藏书抓取失败：{{error}}",
       "qishuError": "奇书网抓取失败：{{error}}",
+      "bqzwxError": "笔趣阁抓取失败：{{error}}",
       "empty": "没有找到相关电子书",
       "sort": "排序",
       "sortDefault": "默认",
@@ -4780,7 +4782,7 @@
         "summary": "漫画和小说按章节或书目信息展示，便于继续阅读或收藏。",
         "features": [
           "漫画：展示可读语言、更新状态与来源链接；没有中文译本时会在卡片上标注「暂无中文译本」。",
-          "小说：同一本书在多个站点出现时会合并成一条，并列出各站下载入口。",
+          "小说：从知轩藏书、奇书网、笔趣阁抓取 TXT 直链；同一本书在多个站点出现时会合并成一条，并列出各站下载入口。",
           "收藏：登录后可收藏，之后在个人中心统一管理。"
         ],
         "steps": [
