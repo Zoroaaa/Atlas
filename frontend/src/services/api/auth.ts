@@ -22,6 +22,7 @@ import type {
   VerifyEmailChangeCodeRequest,
 } from '@/types';
 import { useAuthStore } from '@/stores/authStore';
+import { clearProxySession } from './proxy';
 import { isNativeApp, openOAuthUrl } from '@/utils/nativeShell';
 
 /** OAuth 授权入口地址；原生壳追加 client=app，回调后通过深链回到 App */
@@ -86,7 +87,9 @@ export const authApi = {
       const response = await apiClient.post<{ success: boolean; message: string }>('/auth/logout', {});
       return response;
     } finally {
-      // 服务端注销失败也要清本地登录态，避免残留可用 token
+      // 服务端注销失败也要清本地登录态，避免残留可用 token；
+      // 代理 Cookie 独立于 Bearer token，必须单独清除
+      await clearProxySession();
       useAuthStore.getState().logout();
     }
   },

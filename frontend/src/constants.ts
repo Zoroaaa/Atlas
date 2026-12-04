@@ -50,9 +50,12 @@ export const SIDEBAR_CONFIG = {
 
 /* ==================== 代理配置 ==================== */
 
-/** 代理服务器 — 与基础设施绑定，改了需重新部署 */
+/**
+ * 站内代理地址 — 生产走独立子域，隔离被代理页面与主站 localStorage；
+ * 本地开发走同源 /proxy（Vite 转发到 wrangler），仅用于调试。
+ */
 export const PROXY_CONFIG = {
-  PROXY_SERVER: 'https://omnibox.pp.ua',
+  PROXY_SERVER: import.meta.env.DEV ? '/proxy' : 'https://proxy.atlas.wort.uk/proxy',
   DEFAULT_ENABLED: true,
   VERSION: '2.2.0',
   BACKEND_VERSION: '2.0.0',

@@ -14,6 +14,7 @@ Disallow: /login
 Disallow: /register
 Disallow: /forgot-password
 Disallow: /auth
+Disallow: /proxy
 
 # Sitemap 位置
 Sitemap: https://atlas.wort.uk/sitemap.xml

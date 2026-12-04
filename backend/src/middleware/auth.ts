@@ -12,6 +12,8 @@ declare module 'hono' {
     user: JwtPayload;
     userRole: Role;
     authToken: string;
+    /** 当前会话 id；代理凭证需要绑定会话，登出后立即失效 */
+    sessionId: string;
   }
 }
 
@@ -116,6 +118,7 @@ export const authMiddleware = async (c: Context<{ Bindings: Env }>, next: Next) 
 
   c.set('user', payload);
   c.set('authToken', token);
+  c.set('sessionId', row.session_id);
   // roles 缺失时用兜底角色，避免下游鉴权读到 null 直接崩溃
   c.set('userRole', row.id ? (row as unknown as Role) : DEFAULT_USER_ROLE);
   await next();

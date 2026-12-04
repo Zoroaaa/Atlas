@@ -5,6 +5,8 @@
  */
 
 import { PROXY_CONFIG, PROXY_TIMEOUTS } from '@/constants';
+import { ensureProxySession } from '@/services/api/proxy';
+import i18next from '@/i18n';
 
 export type ProxyStatus = 'disabled' | 'enabled' | 'error' | 'checking';
 
@@ -23,11 +25,6 @@ export const proxyConfig = {
   version: PROXY_CONFIG.VERSION,
   backendVersion: PROXY_CONFIG.BACKEND_VERSION,
 
-  api: {
-    health: '/api/health',
-    status: '/api/status',
-  },
-
   timeouts: {
     healthCheck: PROXY_TIMEOUTS.HEALTH_CHECK,
   },
@@ -43,16 +40,6 @@ export const proxyConfig = {
     CHECKING: 'checking',
   } as const,
 };
-
-/** 代理健康检查地址。 */
-export function getProxyHealthCheckUrl(): string {
-  return `${proxyConfig.proxyServer}${proxyConfig.api.health}`;
-}
-
-/** 代理状态查询地址。 */
-export function getProxyStatusUrl(): string {
-  return `${proxyConfig.proxyServer}${proxyConfig.api.status}`;
-}
 
 /** 把绝对 URL 改写成代理 URL；非法或空输入原样返回，避免产生坏链接。 */
 export function convertToProxyUrl(originalUrl: string, proxyServer?: string): string {
@@ -88,44 +75,28 @@ export function getOriginalUrl(proxyUrl: string, proxyServer?: string): string {
   }
 }
 
-/** 请求代理健康检查接口；超时或网络错误都归为 success=false，由调用方决定提示。 */
+/** 换取代理 Cookie；同一请求同时完成可用性检查，避免单独维护代理健康接口。 */
 export async function testProxyConnectivity(): Promise<{
   success: boolean;
   responseTime?: number;
   error?: string;
 }> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), proxyConfig.timeouts.healthCheck);
+  const startTime = performance.now();
+  const result = await ensureProxySession(proxyConfig.timeouts.healthCheck);
 
-  try {
-    const startTime = performance.now();
-    const response = await fetch(getProxyHealthCheckUrl(), {
-      method: 'GET',
-      mode: 'cors',
-      credentials: 'omit',
-      cache: 'no-cache',
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    const endTime = performance.now();
-
-    if (response.ok) {
-      return {
-        success: true,
-        responseTime: Math.round(endTime - startTime),
-      };
-    }
-
+  if (result.success) {
     return {
-      success: false,
-      error: `HTTP ${response.status}`,
-    };
-  } catch (error) {
-    clearTimeout(timeoutId);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      success: true,
+      responseTime: Math.round(performance.now() - startTime),
     };
   }
+
+  if (result.loginRequired) {
+    return { success: false, error: i18next.t('errors:proxy.loginRequired') };
+  }
+
+  return {
+    success: false,
+    error: result.error || `HTTP ${result.status}`,
+  };
 }

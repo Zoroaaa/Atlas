@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { Env } from '@/types';
-import { authRoutes, githubOAuthRoutes, googleOAuthRoutes, oauthExchangeRoutes, userRoutes, sourceRoutes, communityRoutes, systemRoutes, searchRoutes, adminRoutes, configRoutes, javRoutes, libraryRoutes, dataStorageRoutes, r2AdminRoutes, recommendRoutes, rankingsRoutes, notificationRoutes, followRoutes, followsInternalRoutes, emailUnsubscribeRoutes } from '@/routes';
+import { authRoutes, githubOAuthRoutes, googleOAuthRoutes, oauthExchangeRoutes, userRoutes, sourceRoutes, communityRoutes, systemRoutes, searchRoutes, adminRoutes, configRoutes, javRoutes, libraryRoutes, dataStorageRoutes, r2AdminRoutes, recommendRoutes, rankingsRoutes, notificationRoutes, followRoutes, followsInternalRoutes, emailUnsubscribeRoutes, proxyRoutes } from '@/routes';
 import { feedbackRoutes } from '@/routes/feedback';
 import { announcementRoutes } from '@/routes/announcement';
 import { CONFIG } from '@/constants';
@@ -37,6 +37,7 @@ import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
 import { dispatchFollowUpcomingSync } from '@/services/follow-upcoming-dispatch';
 import { dispatchReleaseReminders } from '@/services/release-reminder';
+import { handleProxyRequest } from '@/services/proxy';
 
 /** 30 分钟一轮的任务：租约 25 分钟，超过即认为上一轮已异常终止 */
 const HALF_HOUR_LOCK_TTL_MS = 25 * 60_000;
@@ -124,6 +125,7 @@ app.route('/api/admin/data-storage', dataStorageRoutes);
 app.route('/api/admin/r2', r2AdminRoutes);
 app.route('/api/feedback', feedbackRoutes);
 app.route('/api/announcements', announcementRoutes);
+app.route('/api/proxy', proxyRoutes);
 app.route('/api', systemRoutes);
 
 app.notFound((c) => {
@@ -175,7 +177,22 @@ app.onError((err, c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const requestUrl = new URL(request.url);
+    const { pathname } = requestUrl;
+    // 代理页必须在 Hono 之前处理：目标站响应头不能被 CORS/安全头中间件覆盖
+    if (pathname === '/proxy' || pathname.startsWith('/proxy/')) {
+      // 生产环境强制走独立子域：同源代理会让被代理页面读到主站 localStorage 里的 token
+      const isLocal = requestUrl.hostname === 'localhost' || requestUrl.hostname === '127.0.0.1';
+      if (env.PROXY_HOST && !isLocal && requestUrl.hostname !== env.PROXY_HOST) {
+        const redirectUrl = new URL(request.url);
+        redirectUrl.hostname = env.PROXY_HOST;
+        return Response.redirect(redirectUrl.toString(), 308);
+      }
+      return handleProxyRequest(request, env);
+    }
+    return app.fetch(request, env, ctx);
+  },
   scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     // 三类触发器错开分钟：*/30 落在 :00/:30，小时任务在 :05，
     // 每分钟任务只跑轻量的增量任务（详情补全、封面回填加速通道、R2 扫描分片），

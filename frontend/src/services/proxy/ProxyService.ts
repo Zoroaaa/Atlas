@@ -10,6 +10,7 @@ import {
   type ProxyStatus,
   type ProxyStatusInfo,
 } from './proxy-config';
+import { clearProxySession } from '@/services/api/proxy';
 import i18next from '@/i18n';
 
 /** 代理状态机：负责启用/停用、健康检查与状态持久化。 */
@@ -84,6 +85,8 @@ class ProxyService {
       this.currentStatus = proxyConfig.status.DISABLED;
       this.saveProxyState(false);
       this.stopHealthCheck();
+      // Cookie 必须同步清掉：否则关闭代理后 /proxy 页面在有效期内仍可访问
+      await clearProxySession();
 
       this.dispatchStatusChange();
 

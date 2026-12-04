@@ -25,6 +25,11 @@ APP_VERSION = "1.10.0"
 # 必须与真实访问域一致，否则邮件里的链接指向错误页面
 SITE_URL = "https://atlas.wort.uk"
 
+# 站内代理独立子域 — 同一个 Worker 额外绑定的自定义域
+# 必须先在 Cloudflare 面板为该域名绑定本 Worker；未绑定前代理入口不可用
+# 主站的 /proxy 请求会被 308 重定向到这里，隔离被代理页面与主站登录态
+PROXY_HOST = "proxy.atlas.wort.uk"
+
 # R2 封面公网域名 — 先在 R2 面板创建 atlas-media bucket 并绑定该自定义域，
 # 未配置时代理会从 R2 直出字节（功能不受影响，但没有 CDN 加速）
 MEDIA_PUBLIC_BASE = "https://img.atlas.wort.uk"
@@ -114,11 +119,12 @@ crons = ["5 * * * *", "*/30 * * * *", "* * * * *"]
 # [assets] — 前端静态资源（与 API 同一个 Worker）
 # directory 相对本文件所在目录（backend/），即仓库根的 frontend/dist
 # run_worker_first 必须同时列裸路径与通配符：/api/* 不匹配 /api 本身，
-# 而 /api 由 systemRoutes 提供（GET /api/health 等），漏了会返回 index.html
-# 前端导航路径不要放进 run_worker_first：会消耗 Worker 请求配额且超限直接 429
+# 而 /api 由 systemRoutes 提供（GET /api/health 等），漏了会返回 index.html；
+# /proxy 是站内代理入口，也必须由 Worker 处理，漏了会被 SPA 回退成首页
+# 其余前端导航路径不要放进 run_worker_first：会消耗 Worker 请求配额且超限直接 429
 # =====================================================================
 [assets]
 directory = "../frontend/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api", "/api/*"]
+run_worker_first = ["/api", "/api/*", "/proxy", "/proxy/*"]

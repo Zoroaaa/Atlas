@@ -50,6 +50,8 @@ export interface Env {
   SITE_URL?: string;
   FRONTEND_URL?: string;
   BACKEND_URL?: string;
+  /** 站内代理独立子域（如 proxy.atlas.wort.uk）；主站 /proxy 会重定向到这里，避免同源风险 */
+  PROXY_HOST?: string;
   /** R2 封面公网域名（如 https://img.atlas.wort.uk）；未配置时代理从 R2 直出字节 */
   MEDIA_PUBLIC_BASE?: string;
   DEFAULT_FROM_EMAIL?: string;

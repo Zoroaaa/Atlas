@@ -428,6 +428,18 @@ export async function findActiveSessionByToken(
     .first<UserSession>();
 }
 
+/** 按会话 id 查询未过期会话；代理顶层导航用于确认登录态仍然有效 */
+export async function findActiveSessionById(
+  db: D1Database,
+  sessionId: string,
+  now: number
+): Promise<{ id: string } | null> {
+  return db
+    .prepare('SELECT id FROM user_sessions WHERE id = ? AND expires_at > ?')
+    .bind(sessionId, now)
+    .first<{ id: string }>();
+}
+
 /** 刷新会话最后活跃时间 */
 export async function touchSession(db: D1Database, sessionId: string, now: number): Promise<void> {
   await db.prepare('UPDATE user_sessions SET last_activity = ? WHERE id = ?').bind(now, sessionId).run();

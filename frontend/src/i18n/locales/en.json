@@ -130,7 +130,7 @@
     },
     "proxyConfirm": {
       "title": "Enable Access Proxy",
-      "description": "After enabling, the following accesses will be forwarded through the proxy server:",
+      "description": "After enabling, the following accesses will be forwarded through the Atlas proxy:",
       "items": {
         "jav": "JAV search result access",
         "anime": "Anime search result access",
@@ -138,7 +138,6 @@
         "manga": "Manga search result access",
         "favorites": "Third-party links in my favorites"
       },
-      "keyLabel": "Proxy access key:",
       "purpose": "Designed to resolve access failures to third-party websites caused by network restrictions",
       "cancel": "Cancel",
       "confirm": "Confirm Enable"
@@ -722,7 +721,8 @@
       }
     },
     "proxy": {
-      "serverConnectionFailed": "Proxy server connection failed"
+      "serverConnectionFailed": "Proxy server connection failed",
+      "loginRequired": "Please sign in before enabling the proxy"
     },
     "utils": {
       "siteType": {
@@ -5391,7 +5391,7 @@
         "title": "Sources will not open or fail to load",
         "summary": "When a source will not open, images are missing, or details fail to load, try these.",
         "caveats": [
-          "Turn on the proxy: for restricted sources, try the top-bar proxy first.",
+          "Turn on the proxy: for restricted sources, try the top-bar proxy first. The proxy requires an Atlas login and only supports indexed system source sites.",
           "Try another source: an item often has several sources.",
           "Retry: use retry when details fail; if it still fails, go back and search again.",
           "Missing images: this is usually hotlink protection or network trouble; refresh or turn on the proxy. Covers use the site cache, so the second load is usually faster.",

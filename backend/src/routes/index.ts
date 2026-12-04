@@ -21,3 +21,4 @@ export { notificationRoutes } from './notifications';
 export { followRoutes } from './follows';
 export { followsInternalRoutes } from './follows-internal';
 export { emailUnsubscribeRoutes } from './email-unsubscribe';
+export { proxyRoutes } from './proxy';

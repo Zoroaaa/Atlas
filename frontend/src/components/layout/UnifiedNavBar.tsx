@@ -524,12 +524,6 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
               </ul>
             </div>
           </div>
-          <div className="p-3 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800/30">
-            <p className="text-xs text-violet-700 dark:text-violet-300">
-              <span dangerouslySetInnerHTML={{ __html: t('nav:proxyConfirm.keyLabel') }} />
-              <code className="ml-2 px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-800/50 font-mono">pp520</code>
-            </p>
-          </div>
           <p className="text-xs text-stone-500 dark:text-stone-400 text-center">
             {t('nav:proxyConfirm.purpose')}
           </p>

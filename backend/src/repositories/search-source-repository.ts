@@ -87,6 +87,18 @@ export async function listDefaultSources(
   return rows.results || [];
 }
 
+/** 系统级已启用搜索源的站点地址；站内代理用它生成可代理域名白名单 */
+export async function listActiveSystemSourceUrls(
+  db: D1Database
+): Promise<Array<{ homepage_url: string | null; url_template: string | null }>> {
+  const rows = await db
+    .prepare(
+      'SELECT homepage_url, url_template FROM search_sources WHERE is_active = 1 AND owner_id IS NULL'
+    )
+    .all<{ homepage_url: string | null; url_template: string | null }>();
+  return rows.results || [];
+}
+
 /** 系统大类（仅 owner_id IS NULL） */
 export async function listSystemMajorCategories(db: D1Database): Promise<MajorCategory[]> {
   const rows = await db

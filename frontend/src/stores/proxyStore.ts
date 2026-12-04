@@ -61,7 +61,8 @@ export const useProxyStore = create<ProxyState>()(
             });
           } else {
             set({ status: 'error' });
-            const template = NotificationTemplates.proxy.toggleFailed();
+            // 透传具体原因（未登录/网络失败），避免所有失败都只显示笼统提示
+            const template = NotificationTemplates.proxy.toggleFailed(result.error);
             useUIStore.getState().addToast({
               type: template.type,
               title: template.title,

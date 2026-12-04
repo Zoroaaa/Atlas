@@ -183,7 +183,13 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin) {
     return;
   }
-  
+
+  // 站内代理页必须完全绕过 SW：目标站的 HTML/JS/CSS 不能被 Atlas 的缓存策略接管，
+  // 否则会出现旧页面、跨站资源串缓存与身份态泄漏
+  if (url.pathname === '/proxy' || url.pathname.startsWith('/proxy/')) {
+    return;
+  }
+
   // 图片代理无需鉴权，按图片资源缓存：断网时收藏/详情里的封面仍能显示
   // 必须放在 /api/ 通用分支之前，否则会被"直连网络、不写缓存"的默认规则拦掉
   if (url.pathname === '/api/jav/proxy-image') {

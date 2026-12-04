@@ -48,6 +48,11 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8787',
         changeOrigin: true
+      },
+      // 站内代理与 API 同 Worker 托管；本地 dev 也要把 /proxy 转发给 wrangler
+      '/proxy': {
+        target: 'http://localhost:8787',
+        changeOrigin: true
       }
     }
   },
