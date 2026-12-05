@@ -9,8 +9,8 @@ import { JAV_TAGS_PAGE_SIZE } from '@/types';
 export function useJavTagStats(page: number, enabled = true) {
   return useQuery<JavTagListResult>({
     queryKey: ['javTagStats', page],
-    queryFn: async () => {
-      const response = await javApi.genreList(page, JAV_TAGS_PAGE_SIZE);
+    queryFn: async ({ signal }) => {
+      const response = await javApi.genreList(page, JAV_TAGS_PAGE_SIZE, signal);
       if (!response.success || !response.data) {
         throw new Error(response.error?.message || response.message || '获取标签列表失败');
       }

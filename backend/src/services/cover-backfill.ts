@@ -237,21 +237,40 @@ export async function setCoverBackfillSettings(
   return getCoverBackfillSettings(db);
 }
 
-/** 选出待回填记录：从未建映射，或 cover URL 已变更。 */
+/** 选出待回填记录：优先查尚未建映射的新记录，再查近期 cover URL 变更的记录，避免全表 OR 扫描。 */
 async function selectPendingRecords(db: D1Database, limit: number): Promise<PendingRecord[]> {
-  const { results } = await db
+  const { results: missingRows } = await db
     .prepare(
       `SELECT d.id, d.record_type, d.cover
        FROM data_records d
-       LEFT JOIN data_record_covers c ON c.record_id = d.id
        WHERE d.cover IS NOT NULL AND trim(d.cover) <> ''
-         AND (c.record_id IS NULL OR c.cover_url <> d.cover)
+         AND NOT EXISTS (SELECT 1 FROM data_record_covers c WHERE c.record_id = d.id)
        ORDER BY d.last_updated_at DESC
        LIMIT ?`
     )
     .bind(limit)
     .all<PendingRecord>();
-  return results || [];
+
+  const pending = missingRows || [];
+  if (pending.length >= limit) return pending;
+
+  // 仅回扫最近 7 天内更新过的记录，避免数据收敛后每分钟全表比对 cover_url <> d.cover
+  const recentCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const { results: changedRows } = await db
+    .prepare(
+      `SELECT d.id, d.record_type, d.cover
+       FROM data_records d
+       JOIN data_record_covers c ON c.record_id = d.id
+       WHERE d.last_updated_at >= ?
+         AND d.cover IS NOT NULL AND trim(d.cover) <> ''
+         AND c.cover_url <> d.cover
+       ORDER BY d.last_updated_at DESC
+       LIMIT ?`
+    )
+    .bind(recentCutoff, limit - pending.length)
+    .all<PendingRecord>();
+
+  return [...pending, ...(changedRows || [])];
 }
 
 /** 选出已到重试时间的失败/缺失项；耗尽或未到期的不会入选。 */

@@ -3,7 +3,7 @@
  *
  * 约束：搜索失败与「该女优没有作品」是两件事，必须分别提示，不能合并成同一个空态。
  */
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Users, MapPin, Calendar, Cake, Sparkles, SearchX, Film, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { JavEnrichedData, ActressProfile } from '@/types/search';
@@ -19,11 +19,14 @@ import {
   Chip,
   CountBadge,
   Pagination,
+  Segmented,
   EmptyBlock,
   Notice,
 } from '@/components/workbench';
 
 const PAGE_SIZE = 10;
+const WORKS_PAGE_SIZE = 15;
+type WorksSort = 'default' | 'date' | 'code';
 
 function InfoRow({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string }) {
   return (
@@ -145,8 +148,26 @@ export function JavActressResultsPanel({
 }: JavActressResultsPanelProps) {
   const { t } = useTranslation(['jav']);
   const [page, setPage] = useState(1);
+  const [worksPage, setWorksPage] = useState(1);
+  const [worksSort, setWorksSort] = useState<WorksSort>('default');
   const actresses = data.actresses ?? [];
-  const works = data.actressWorks ?? [];
+  const works = useMemo(() => data.actressWorks ?? [], [data.actressWorks]);
+  const sortedWorks = useMemo(() => {
+    if (worksSort === 'default') return works;
+    const copy = [...works];
+    if (worksSort === 'date') {
+      copy.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    } else if (worksSort === 'code') {
+      copy.sort((a, b) => a.code.localeCompare(b.code));
+    }
+    return copy;
+  }, [works, worksSort]);
+  const worksTotalPages = Math.max(1, Math.ceil(sortedWorks.length / WORKS_PAGE_SIZE));
+  const pagedWorks = sortedWorks.slice((worksPage - 1) * WORKS_PAGE_SIZE, worksPage * WORKS_PAGE_SIZE);
+
+  useEffect(() => {
+    setWorksPage(1);
+  }, [works, worksSort]);
   const errorMsg = data.errors?.search;
   // 作品源失败与「该女优没有作品」是两件事，必须分别展示
   const worksError = data.errors?.works;
@@ -201,6 +222,20 @@ export function JavActressResultsPanel({
           </div>
         ) : (
           <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+            {works.length > 1 ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <Segmented
+                  value={worksSort}
+                  onChange={(value) => setWorksSort(value as WorksSort)}
+                  ariaLabel={t('jav:detail.magnetSort')}
+                  options={[
+                    { value: 'default', label: t('jav:detail.magnetSortDefault') },
+                    { value: 'date', label: t('jav:detail.magnetSortByDate') },
+                    { value: 'code', label: t('jav:detail.magnetSortByName') },
+                  ]}
+                />
+              </div>
+            ) : null}
             {errorMsg ? (
               <Notice tone="error">{t('jav:actressResults.searchFailed', { message: errorMsg })}</Notice>
             ) : (
@@ -217,6 +252,20 @@ export function JavActressResultsPanel({
       {works.length === 0 && worksError ? (
         <PanelSection>
           <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+            {works.length > 1 ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <Segmented
+                  value={worksSort}
+                  onChange={(value) => setWorksSort(value as WorksSort)}
+                  ariaLabel={t('jav:detail.magnetSort')}
+                  options={[
+                    { value: 'default', label: t('jav:detail.magnetSortDefault') },
+                    { value: 'date', label: t('jav:detail.magnetSortByDate') },
+                    { value: 'code', label: t('jav:detail.magnetSortByName') },
+                  ]}
+                />
+              </div>
+            ) : null}
             <Notice tone="error">{t('jav:actressResults.worksFailed', { message: worksError })}</Notice>
           </div>
         </PanelSection>
@@ -241,8 +290,22 @@ export function JavActressResultsPanel({
             }
           />
           <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+            {works.length > 1 ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <Segmented
+                  value={worksSort}
+                  onChange={(value) => setWorksSort(value as WorksSort)}
+                  ariaLabel={t('jav:detail.magnetSort')}
+                  options={[
+                    { value: 'default', label: t('jav:detail.magnetSortDefault') },
+                    { value: 'date', label: t('jav:detail.magnetSortByDate') },
+                    { value: 'code', label: t('jav:detail.magnetSortByName') },
+                  ]}
+                />
+              </div>
+            ) : null}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-              {works.map((work, index) => (
+              {pagedWorks.map((work, index) => (
                 <MediaCard
                   key={`${work.code}-${index}`}
                   orientation="tile"
@@ -260,6 +323,13 @@ export function JavActressResultsPanel({
                 />
               ))}
             </div>
+            <Pagination
+              page={worksPage}
+              totalPages={worksTotalPages}
+              onChange={setWorksPage}
+              prevLabel={t('jav:genreRec.prevPage')}
+              nextLabel={t('jav:genreRec.nextPage')}
+            />
             {onWorkClick ? (
               <p className="type-micro mt-3 text-center text-surface-400">{t('jav:actressResults.workClickHint')}</p>
             ) : null}

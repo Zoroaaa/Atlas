@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { userApi } from '@/services/api';
 import { useAuthStore } from '@/stores';
@@ -33,6 +34,10 @@ export function useSearchHistoryPage(page: number, pageSize = SEARCH_HISTORY_PAG
   const userId = useAuthStore((s) => s.user?.id);
   const persist = !opts.q && !opts.since;
   const cacheKey = `hist:page:${userId}:${pageSize}:${page}`;
+  const initialPageEntry = useMemo(
+    () => (persist && userId ? readPersisted<SearchHistoryPageData>(cacheKey, HISTORY_CACHE_TTL) : null),
+    [persist, userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: searchHistoryKeys.page(userId, pageSize, page, opts),
@@ -45,8 +50,8 @@ export function useSearchHistoryPage(page: number, pageSize = SEARCH_HISTORY_PAG
     enabled: isAuthenticated && !!userId,
     staleTime: persist ? HISTORY_CACHE_TTL : 60 * 1000,
     placeholderData: keepPreviousData,
-    initialData: persist ? () => readPersisted<SearchHistoryPageData>(cacheKey, HISTORY_CACHE_TTL)?.data : undefined,
-    initialDataUpdatedAt: persist ? () => readPersisted<SearchHistoryPageData>(cacheKey, HISTORY_CACHE_TTL)?.cachedAt : undefined,
+    initialData: initialPageEntry?.data,
+    initialDataUpdatedAt: initialPageEntry?.cachedAt,
   });
 }
 
@@ -71,6 +76,10 @@ export function useSearchHistory(limit = 20) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const cacheKey = `hist:${userId}:${limit}`;
+  const initialHistoryEntry = useMemo(
+    () => (userId ? readPersisted<SearchHistoryItem[]>(cacheKey, HISTORY_CACHE_TTL) : null),
+    [userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: searchHistoryKeys.withLimit(limit, userId),
@@ -82,8 +91,8 @@ export function useSearchHistory(limit = 20) {
     },
     enabled: isAuthenticated && !!userId,
     staleTime: HISTORY_CACHE_TTL,
-    initialData: () => readPersisted<SearchHistoryItem[]>(cacheKey, HISTORY_CACHE_TTL)?.data,
-    initialDataUpdatedAt: () => readPersisted<SearchHistoryItem[]>(cacheKey, HISTORY_CACHE_TTL)?.cachedAt,
+    initialData: initialHistoryEntry?.data,
+    initialDataUpdatedAt: initialHistoryEntry?.cachedAt,
   });
 }
 

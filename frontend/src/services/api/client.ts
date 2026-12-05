@@ -158,21 +158,44 @@ export class ApiClient {
     let lastError: Error | null = null;
     let didRefresh = false;
     for (let attempt = 0; attempt < this.maxRetries; attempt++) {
+      let timeoutTriggered = false;
       try {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           throw new Error(i18next.t('errors:offline'));
         }
 
-        const controller = timeout ? new AbortController() : null;
-        const timeoutTimer = controller && timeout ? setTimeout(() => controller.abort(), timeout) : null;
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+
+        // 组合调用方 signal 与内部 timeout，避免 timeout 覆盖外部取消信号
+        const timeoutController = timeout ? new AbortController() : null;
+        const timeoutTimer = timeoutController && timeout
+          ? setTimeout(() => {
+              timeoutTriggered = true;
+              timeoutController.abort();
+            }, timeout)
+          : null;
+
+        let requestSignal: AbortSignal | undefined = signal;
+        let cleanupAbortListener: (() => void) | undefined;
+        if (timeoutController) {
+          if (signal) {
+            const onCallerAbort = () => timeoutController.abort();
+            signal.addEventListener('abort', onCallerAbort, { once: true });
+            cleanupAbortListener = () => signal.removeEventListener('abort', onCallerAbort);
+          }
+          requestSignal = timeoutController.signal;
+        }
 
         let response: Response;
         try {
           // 刷新后重试时重新读取最新 token
           config.headers = this.getHeaders(customHeaders);
-          response = await fetch(url, controller ? { ...config, signal: controller.signal } : config);
+          response = await fetch(url, { ...config, signal: requestSignal });
         } finally {
           if (timeoutTimer) clearTimeout(timeoutTimer);
+          cleanupAbortListener?.();
         }
 
         if (response.ok) {
@@ -217,9 +240,21 @@ export class ApiClient {
         }
 
         if (response.status === 429) {
-          const retryAfter = response.headers.get('Retry-After');
-          const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : 2000;
-          if (attempt < this.maxRetries - 1) {
+          // 仅对幂等 GET 重试 429，避免非幂等写操作重复提交；同时兼容数字秒与 HTTP-date
+          if (method === 'GET' && attempt < this.maxRetries - 1) {
+            const retryAfter = response.headers.get('Retry-After');
+            let waitTime = 2000;
+            if (retryAfter) {
+              const seconds = Number(retryAfter);
+              if (Number.isFinite(seconds) && seconds >= 0) {
+                waitTime = Math.min(seconds * 1000, 10_000);
+              } else {
+                const dateMs = Date.parse(retryAfter);
+                if (Number.isFinite(dateMs)) {
+                  waitTime = Math.min(Math.max(0, dateMs - Date.now()), 10_000);
+                }
+              }
+            }
             await this.delay(waitTime);
             continue;
           }
@@ -257,7 +292,11 @@ export class ApiClient {
         lastError = error as Error;
 
         if ((error as Error).name === 'AbortError') {
-          throw new ApiError(i18next.t('errors:timeout'), 408, { timeout: true });
+          // 调用方主动取消（如组件卸载/切换）原样抛出；否则在配置了 timeout 时按超时处理
+          if (!signal?.aborted && (timeoutTriggered || timeout)) {
+            throw new ApiError(i18next.t('errors:timeout'), 408, { timeout: true });
+          }
+          throw error;
         }
 
         if (method === 'GET' &&

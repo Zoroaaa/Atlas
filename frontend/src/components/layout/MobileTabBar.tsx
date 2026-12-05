@@ -96,7 +96,7 @@ export const MobileTabBar: React.FC = () => {
             className={clsx(
               'relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors duration-200',
               active
-                ? 'text-[#d4a853]'
+                ? 'text-amber-700 dark:text-[#d4a853]'
                 : 'text-stone-500 hover:text-stone-700 dark:text-stone-400 dark:hover:text-stone-200'
             )}
           >

@@ -144,15 +144,59 @@ export async function getJavRecordByCode(
     .first<JavRecordRow>();
 }
 
+/** 转义 FTS5 短语字面量，避免特殊符号触发语法错误 */
+function quoteFtsTerm(term: string): string {
+  return `"${term.replace(/"/g, '""')}"`;
+}
+
 /**
  * 按演员/标签/发行商召回候选作品。
- * LIKE 只用于召回，精确匹配与打分在 service 层按解析后的值做，避免子串误命中。
+ * 优先走 data_records_fts 全文索引（避免全表 LIKE 扫描），虚表未就绪或异常时回退 LIKE。
  */
 export async function findJavCandidatesBySeeds(
   db: D1Database,
   seeds: { actors: string[]; tags: string[]; publisher?: string },
   limit: number
 ): Promise<JavRecordRow[]> {
+  const ftsClauses: string[] = [];
+  for (const actor of seeds.actors) {
+    const trimmed = actor.trim();
+    if (trimmed) ftsClauses.push(`actors : ${quoteFtsTerm(trimmed)}`);
+  }
+  for (const tag of seeds.tags) {
+    const trimmed = tag.trim();
+    if (trimmed) ftsClauses.push(`tags : ${quoteFtsTerm(trimmed)}`);
+  }
+  if (seeds.publisher?.trim()) {
+    ftsClauses.push(`publisher : ${quoteFtsTerm(seeds.publisher.trim())}`);
+  }
+
+  if (ftsClauses.length === 0) return [];
+
+  try {
+    const ftsRows = await db
+      .prepare(
+        `SELECT r.id, r.code, r.title, r.cover, r.actors, r.tags, r.publisher,
+                r.release_date, r.rating, r.content_data, r.last_updated_at
+         FROM data_records_fts f
+         JOIN data_records r ON r.rowid = f.rowid
+         WHERE data_records_fts MATCH ?
+           AND r.record_type = 'jav'
+           AND r.status = 'active'
+           AND r.detail_completed = 1
+           AND r.code IS NOT NULL
+         ORDER BY r.last_updated_at DESC
+         LIMIT ?`
+      )
+      .bind(ftsClauses.join(' OR '), limit)
+      .all<JavRecordRow>();
+    if ((ftsRows.results?.length ?? 0) > 0) {
+      return ftsRows.results!;
+    }
+  } catch {
+    // 虚表未就绪或查询异常时静默回退 LIKE
+  }
+
   const clauses: string[] = [];
   const values: string[] = [];
 

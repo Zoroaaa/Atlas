@@ -13,7 +13,8 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 5 * 60 * 1000,
       gcTime: 10 * 60 * 1000,
-      retry: 2,
+      // ApiClient 已对幂等 GET 做 5xx/429/网络重试，这里不再叠加重试放大请求量
+      retry: false,
       refetchOnWindowFocus: false,
     },
     mutations: {
@@ -31,13 +32,17 @@ queryClient.getQueryCache().subscribe((event) => {
     removePersistedByPrefix('fav:');
     removePersistedByPrefix('sync:');
     removePersistedByPrefix('genre-rec:');
-    void queryClient.invalidateQueries({ queryKey: ['genreRec'] });
+    void queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey[0] === 'genreRec' && query.queryKey[1] !== 'works',
+    });
   }
   if (root === 'searchHistory') {
     removePersistedByPrefix('hist:');
     removePersistedByPrefix('sync:');
     removePersistedByPrefix('genre-rec:');
-    void queryClient.invalidateQueries({ queryKey: ['genreRec'] });
+    void queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey[0] === 'genreRec' && query.queryKey[1] !== 'works',
+    });
   }
   if (root === 'genreRec') removePersistedByPrefix('genre-rec:');
 });

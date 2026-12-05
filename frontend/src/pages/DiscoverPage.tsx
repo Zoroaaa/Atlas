@@ -9,8 +9,10 @@ import clsx from 'clsx';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Sparkles, Tags, TrendingUp, Trophy, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores';
 import { useIsDesktop } from '@/hooks';
+import { usePullToRefresh } from '@/components/layout/PullToRefresh';
 import type { SearchTabType } from '@/types/source';
 import { UnifiedNavBar, AppShell } from '@/components/layout';
 import { LibraryDetailModal } from '@/components/search';
@@ -32,6 +34,13 @@ export const DiscoverPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuthStore();
   const isDesktop = useIsDesktop();
+  const queryClient = useQueryClient();
+
+  usePullToRefresh(async () => {
+    await queryClient.invalidateQueries({
+      predicate: (q) => ['javRec', 'genreRec', 'javTagStats', 'javRankings', 'javTop250', 'actresses'].includes(String(q.queryKey[0])),
+    });
+  });
   const isAdmin = isAuthenticated && user != null && (user.role === 'admin' || user.role === 'super_admin');
 
   const querySection = searchParams.get('section');
@@ -128,7 +137,10 @@ export const DiscoverPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-surface-200/70 bg-white p-5 shadow-sm dark:border-surface-800/70 dark:bg-[#111113] sm:p-6">
+          <div className={clsx(
+            'rounded-2xl border border-surface-200/70 bg-white shadow-sm dark:border-surface-800/70 dark:bg-[#111113] sm:p-6',
+            section === 'rankings' || section === 'top250' ? 'px-0 py-4' : 'p-5'
+          )}>
             {section === 'recommend' ? <JavRecommendationsPanel variant="for-you" layout="page" onCodeClick={openDetail} /> : null}
             {section === 'rankings' ? <JavRankingsPanel layout="page" onCodeClick={openDetail} /> : null}
             {section === 'top250' ? <JavTop250Panel layout="page" onCodeClick={openDetail} /> : null}

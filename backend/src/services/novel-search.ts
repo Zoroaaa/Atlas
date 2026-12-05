@@ -878,7 +878,7 @@ export async function searchLocalNovels(
 export async function searchNovel(
   keyword: string,
   page: number,
-  options: { db?: D1Database } = {},
+  options: { db?: D1Database; skip?: Set<string> } = {},
 ): Promise<NovelSearchResult> {
   const safePage = Math.max(1, page);
   const budgetMs = budgetFor('novel_sources');
@@ -886,9 +886,9 @@ export async function searchNovel(
 
   // 熔断：连续失败的站点在冷却期内直接跳过，不再让整次搜索陪它等超时
   const [zxcsOpen, qishuOpen, bqzwxOpen] = await Promise.all([
-    isCircuitOpen('novel:zxcs'),
-    isCircuitOpen('novel:qishu'),
-    isCircuitOpen('novel:bqzwx'),
+    options.skip?.has('zxcs') ? Promise.resolve(true) : isCircuitOpen('novel:zxcs'),
+    options.skip?.has('qishu') ? Promise.resolve(true) : isCircuitOpen('novel:qishu'),
+    options.skip?.has('bqzwx') ? Promise.resolve(true) : isCircuitOpen('novel:bqzwx'),
   ]);
 
   // 封面请求与站点抓取并行：一次 600B 的请求，比「先抓完再补封面」省的尾部延迟更值

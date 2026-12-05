@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/services/api';
 import i18next from '@/i18n';
 import type { JavRankings } from '@/types';
@@ -9,17 +10,17 @@ interface CacheEntry {
   cachedAt: number;
 }
 
-function readCache(): JavRankings | null {
+function readCacheEntry(): CacheEntry | null {
   try {
     const raw = localStorage.getItem(JAV_CACHE_KEY);
     if (!raw) return null;
-    const entry: CacheEntry = JSON.parse(raw);
+    const entry = JSON.parse(raw) as CacheEntry;
     if (Date.now() - entry.cachedAt > JAV_CACHE_TTL) {
       localStorage.removeItem(JAV_CACHE_KEY);
       return null;
     }
     if (!entry.data?.weekly || !entry.data?.monthly) return null;
-    return entry.data;
+    return entry;
   } catch {
     return null;
   }
@@ -42,54 +43,42 @@ function clearCache(): void {
   }
 }
 
+/** JAV 周榜/月榜（React Query 共享缓存 + 本地持久化兜底） */
 export function useJavRankings() {
-  const [data, setData] = useState<JavRankings | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
+  const forceRefreshRef = useRef(false);
+  const initialEntry = useMemo(() => readCacheEntry(), []);
 
-  const fetchRankings = useCallback(async (force = false) => {
-    if (!force) {
-      const cached = readCache();
-      if (cached) {
-        setData(cached);
-        return;
-      }
-    } else {
-      clearCache();
-    }
-
-    const requestId = ++requestIdRef.current;
-    setIsLoading(true);
-    setError(null);
-
-    try {
+  const query = useQuery<JavRankings>({
+    queryKey: ['javRankings'],
+    queryFn: async ({ signal }) => {
+      const force = forceRefreshRef.current;
+      forceRefreshRef.current = false;
       const resp = await apiClient.get<{ success: boolean; data: JavRankings }>(
-        `/jav/rankings${force ? '?refresh=1' : ''}`
+        `/jav/rankings${force ? '?refresh=1' : ''}`,
+        signal
       );
-      if (requestId !== requestIdRef.current) return;
-      if (resp.success && resp.data) {
-        writeCache(resp.data);
-        setData(resp.data);
-      } else {
-        setError(i18next.t('errors:hooks.javRankings.fetchRankingsFailed'));
+      if (!resp.success || !resp.data) {
+        throw new Error(i18next.t('errors:hooks.javRankings.fetchRankingsFailed'));
       }
-    } catch (err) {
-      if (requestId !== requestIdRef.current) return;
-      console.error('JAV recently-hot fetch error:', err);
-      setError(i18next.t('errors:hooks.javRankings.networkFailed'));
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+      writeCache(resp.data);
+      return resp.data;
+    },
+    staleTime: JAV_CACHE_TTL,
+    initialData: initialEntry?.data,
+    initialDataUpdatedAt: initialEntry?.cachedAt,
+    retry: 1,
+  });
 
-  useEffect(() => {
-    fetchRankings(false);
-  }, [fetchRankings]);
+  const refresh = useCallback(() => {
+    clearCache();
+    forceRefreshRef.current = true;
+    void query.refetch();
+  }, [query]);
 
-  const refresh = useCallback(() => fetchRankings(true), [fetchRankings]);
-
-  return { data, isLoading, error, refresh };
+  return {
+    data: query.data ?? null,
+    isLoading: query.isLoading || query.isFetching,
+    error: query.error instanceof Error ? query.error.message : null,
+    refresh,
+  };
 }

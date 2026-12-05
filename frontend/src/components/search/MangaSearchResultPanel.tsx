@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, Heart, RefreshCw, ShieldCheck, Star, User } from 'lucide-react';
+import { clsx } from 'clsx';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { FavoriteRef } from '@/types';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
+import { isSameFavoriteUrl, mangaFavoriteUrl } from '@/utils/favoriteUrl';
 import { ShareToCommunityButton } from '@/components/community';
 import {
   MediaCard,
@@ -86,6 +88,7 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
 }) => {
   const { t } = useTranslation(['search']);
   const [localPage, setLocalPage] = useState(1);
+  const [chineseOnly, setChineseOnly] = useState(false);
   const PAGE_SIZE = 10;
   // 稳定引用，避免 useMemo 依赖在每次渲染都变化
   const list = useMemo(() => data.manga ?? [], [data.manga]);
@@ -104,7 +107,7 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
   // 排序/筛选变化后回到第一页，避免页码与结果集错位（不触发搜索）
   useEffect(() => {
     setLocalPage(1);
-  }, [sort, statusFilter]);
+  }, [sort, statusFilter, chineseOnly]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -112,8 +115,14 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
     return counts;
   }, [list]);
 
+  const chineseCount = useMemo(
+    () => list.filter((item) => item.noChineseChapters !== true).length,
+    [list]
+  );
+
   const processed = useMemo(() => {
-    const filtered = statusFilter === 'all' ? list : list.filter((item) => item.status === statusFilter);
+    const byStatus = statusFilter === 'all' ? list : list.filter((item) => item.status === statusFilter);
+    const filtered = chineseOnly ? byStatus.filter((item) => item.noChineseChapters !== true) : byStatus;
     const sorted = [...filtered];
     switch (sort) {
       case 'updated':
@@ -132,11 +141,14 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
         break;
     }
     return sorted;
-  }, [list, sort, statusFilter]);
+  }, [list, sort, statusFilter, chineseOnly]);
 
   const totalPages = Math.max(1, Math.ceil(processed.length / PAGE_SIZE));
   const paged = processed.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
-  const isFavorited = (id: string) => favorites.some((favorite) => favorite.url?.includes(id));
+  const isFavorited = (id: string) => {
+    const targetUrl = mangaFavoriteUrl(id);
+    return favorites.some((favorite) => isSameFavoriteUrl(favorite.url, targetUrl));
+  };
   const hasError = !!data.errors?.mangadex;
 
   return (
@@ -204,6 +216,25 @@ export const MangaSearchResultPanel: React.FC<MangaSearchResultPanelProps> = ({
         filterValue={statusFilter}
         onFilterChange={(value) => setFilter(value as MangaStatusFilter)}
       />
+
+      {list.some((item) => item.noChineseChapters === true) && chineseCount > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setChineseOnly((prev) => !prev)}
+            aria-pressed={chineseOnly}
+            className={clsx(
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              chineseOnly
+                ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500/70 dark:bg-primary-900/30 dark:text-primary-300'
+                : 'border-surface-200 bg-white text-surface-600 hover:border-surface-300 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300'
+            )}
+          >
+            <span>{t('search:manga.chineseOnly')}</span>
+            <span className="opacity-70">({chineseCount})</span>
+          </button>
+        </div>
+      ) : null}
 
       {processed.length === 0 ? (
         <p className="py-6 text-center text-xs text-surface-500">{t('search:manga.empty')}</p>

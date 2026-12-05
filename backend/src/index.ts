@@ -162,7 +162,7 @@ app.onError((err, c) => {
         INSERT INTO system_errors
           (id, source, error_type, message, stack, url, ip_address, user_agent,
            request_method, request_path, status_code, fingerprint, created_at)
-        VALUES (?, 'backend', ?, ?, ?, ?, ?, ?, ?, 500, ?, ?)
+        VALUES (?, 'backend', ?, ?, ?, ?, ?, ?, ?, ?, 500, ?, ?)
       `).bind(
         errorId, errorType, message, stack, url, ip, userAgent,
         method, url, fingerprint, now,

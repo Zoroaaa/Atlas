@@ -24,7 +24,7 @@ import {
 } from '@/services/search-tier';
 import { providerRegistry, type SearchProvider } from '@/services/search-provider';
 import { buildSearchCacheKey, shouldReadSearchCache } from '@/services/search-cache';
-import { setTmdbApiKey } from '@/providers/movie-provider';
+
 import { persistDataRecord } from '@/services/data-storage';
 import {
   listSourcesByCategory,
@@ -174,8 +174,8 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
         }
 
         try {
-          // 注入 TMDB API Key（供 MovieProvider 的 suggestions/trending 使用）
-          setTmdbApiKey(c.env.TMDB_API_KEY ?? undefined);
+
+          
 
           const enrichedData = (await provider.search(trimmedKeyword, limitPage, {
             db: c.env.DB,
@@ -366,8 +366,8 @@ searchRoutes.get('/suggestions', async (c) => {
       }
 
       try {
-        setTmdbApiKey(c.env.TMDB_API_KEY ?? undefined);
-        const items = await provider.suggestions(trimmedKeyword);
+        
+        const items = await provider.suggestions(trimmedKeyword, { apiKeys: { TMDB_API_KEY: c.env.TMDB_API_KEY ?? '' } });
         // 统一返回格式：{ keyword, count }
         const mapped = items.map(item => ({
           keyword: item.text,

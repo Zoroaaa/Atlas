@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { clsx } from 'clsx';
 import { BookOpen, ExternalLink, Heart, RefreshCw, Download, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FavoriteRef } from '@/types';
 import type { NovelItem } from '@/types/search';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { convertToProxyUrl } from '@/services/proxy';
+import { isSameFavoriteUrl } from '@/utils/favoriteUrl';
 import { sizeToBytes } from '@/utils/size';
 import { ShareToCommunityButton } from '@/components/community';
 import {
@@ -107,6 +109,7 @@ const NovelItemCard: React.FC<{
               tone={isFavorited ? 'danger' : 'default'}
               onClick={() => onToggleFavorite(item)}
             />
+      
           ) : null}
           <div className="flex flex-col items-stretch gap-0.5">
             <a
@@ -175,6 +178,7 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
 }) => {
   const { t } = useTranslation(['search']);
   const [localPage, setLocalPage] = useState(1);
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
   const PAGE_SIZE = 10;
   // 稳定引用，避免 useMemo 依赖在每次渲染都变化
   const list = useMemo(() => data.novels ?? [], [data.novels]);
@@ -190,10 +194,14 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
     setLocalPage(1);
   }, [data.keyword, data.page]);
 
+  useEffect(() => {
+    setSourceFilter('all');
+  }, [data.keyword, data.page]);
+
   // 排序/筛选变化后回到第一页（不触发搜索，仅重排当前结果集）
   useEffect(() => {
     setLocalPage(1);
-  }, [sort, formatFilter]);
+  }, [sort, formatFilter, sourceFilter]);
 
   const formatCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -204,10 +212,20 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
     return counts;
   }, [list]);
 
+  const sourceCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    list.forEach((item) => {
+      if (item.source) counts[item.source] = (counts[item.source] || 0) + 1;
+    });
+    return counts;
+  }, [list]);
+  const sourceEntries = useMemo(() => Object.entries(sourceCounts), [sourceCounts]);
+
   const processed = useMemo(() => {
-    const filtered = formatFilter === 'all'
-      ? list
-      : list.filter((item) => item.format?.toUpperCase() === formatFilter);
+    const byFormat = formatFilter === 'all' ? list : list.filter((item) => item.format?.toUpperCase() === formatFilter);
+    const filtered = sourceFilter === 'all' ? byFormat : byFormat.filter((item) => item.source === sourceFilter);
+
+
     const sorted = [...filtered];
     switch (sort) {
       case 'year':
@@ -223,11 +241,11 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
         break;
     }
     return sorted;
-  }, [list, sort, formatFilter]);
+  }, [list, sort, formatFilter, sourceFilter]);
 
   const totalPages = Math.max(1, Math.ceil(processed.length / PAGE_SIZE));
   const paged = processed.slice((localPage - 1) * PAGE_SIZE, localPage * PAGE_SIZE);
-  const isFavorited = (id: string) => favorites.some((favorite) => favorite.url?.includes(id));
+  const isFavorited = (detailUrl: string) => favorites.some((favorite) => isSameFavoriteUrl(favorite.url, detailUrl));
   const zxcsError = data.errors?.zxcs;
   const qishuError = data.errors?.qishu;
   const bqzwxError = data.errors?.bqzwx;
@@ -248,6 +266,7 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
             onLoginRequired={onLoginRequired}
             size="small"
           />
+    
           {onRefresh ? (
             <IconAction icon={<RefreshCw className="h-3.5 w-3.5" />} label={t('search:novel.refresh')} onClick={onRefresh} />
           ) : null}
@@ -291,8 +310,41 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
             .map((value) => ({ value, label: value, count: formatCounts[value] })),
         ]}
         filterValue={formatFilter}
-        onFilterChange={(value) => setFilter(value as NovelFormatFilter)}
-      />
+        onFilterChange={(value) => setFilter(value as NovelFormatFilter)} />
+      {sourceEntries.length > 1 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSourceFilter('all')}
+            aria-pressed={sourceFilter === 'all'}
+            className={clsx(
+              'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+              sourceFilter === 'all'
+                ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500/70 dark:bg-primary-900/30 dark:text-primary-300'
+                : 'border-surface-200 bg-white text-surface-600 hover:border-surface-300 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300'
+            )}
+          >
+            {t('search:novel.all')} ({list.length})
+          </button>
+          {sourceEntries.map(([sourceName, count]) => (
+            <button
+              key={sourceName}
+              type="button"
+              onClick={() => setSourceFilter(sourceName)}
+              aria-pressed={sourceFilter === sourceName}
+              className={clsx(
+                'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                sourceFilter === sourceName
+                  ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500/70 dark:bg-primary-900/30 dark:text-primary-300'
+                  : 'border-surface-200 bg-white text-surface-600 hover:border-surface-300 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300'
+              )}
+            >
+              {sourceName} ({count})
+            </button>
+          ))}
+        </div>
+      ) : null}
+
 
       {processed.length === 0 ? (
         <p className="py-6 text-center text-xs text-surface-500">{t('search:novel.empty')}</p>
@@ -303,10 +355,11 @@ export const NovelSearchResultPanel: React.FC<NovelSearchResultPanelProps> = ({
             key={item.id}
             item={item}
             isAuthenticated={isAuthenticated}
-            isFavorited={isFavorited(item.id)}
+            isFavorited={isFavorited(item.detailUrl)}
             isProxyEnabled={isProxyEnabled}
             onToggleFavorite={(novel) => onToggleFavorite?.(novel)}
           />
+    
         ))}
       </div>
       )}

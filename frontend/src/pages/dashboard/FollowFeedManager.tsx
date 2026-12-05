@@ -6,9 +6,8 @@ import { Button, Card, EmptyState, Loading, Tabs } from '@/components/ui';
 import { Chip, CountBadge, MediaCard, Pagination } from '@/components/workbench';
 import { LibraryDetailModal } from '@/components/search';
 import type { LibraryDetailTarget } from '@/components/search';
-import {
-  useFollows, useFollowFeed, useFollowFeedSearch, useFollowActions, FOLLOW_FEED_PAGE_SIZE,
-} from '@/hooks';
+import { useFollows, useFollowFeed, useFollowFeedSearch, useFollowActions, FOLLOW_FEED_PAGE_SIZE } from '@/hooks';
+import { usePullToRefresh } from '@/components/layout/PullToRefresh';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 import { FollowWorkShareButton } from '@/components/follow/FollowWorkShareButton';
 import { FollowFeedToolbar } from '@/components/follow/FollowFeedToolbar';
@@ -39,6 +38,9 @@ export const FollowFeedManager: React.FC = () => {
   const { data: feed, isLoading, isFetching, refetch } = useFollowFeed(tab, page, follows.length > 0, {
     entity: entity || undefined,
     pageSize: FOLLOW_FEED_PAGE_SIZE,
+  });
+  usePullToRefresh(async () => {
+    await refetch();
   });
   const items = feed?.items ?? [];
   const total = feed?.total ?? 0;

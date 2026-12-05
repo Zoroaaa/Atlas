@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Card, Button, Input, Loading, EmptyState } from '@/components/ui';
 import { useCommunityStore } from '@/stores/communityStore';
+import { usePullToRefresh } from '@/components/layout/PullToRefresh';
 import { PostCard } from './PostCard';
 import { PostDetail } from './PostDetail';
 
@@ -108,6 +109,9 @@ export const BrowseTab: React.FC = () => {
   const handleRefresh = () => {
     fetchPosts({ page, tags: tagFilter || undefined });
   };
+  usePullToRefresh(async () => {
+    await fetchPosts({ page, tags: tagFilter || undefined });
+  });
 
   // 详情页模式
   if (selectedPostId) {

@@ -85,7 +85,7 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
   const { t } = useTranslation(['jav']);
   const { isAuthenticated } = useAuthStore();
   const [expanded, setExpanded] = useState(true);
-  const [tab, setTab] = useState<GenreTab>('recommend');
+  const [tab, setTab] = useState<GenreTab>(isAuthenticated ? 'recommend' : 'all');
   const [tagPage, setTagPage] = useState(1);
   const [activeTag, setActiveTag] = useState<ActiveTag | null>(null);
 
@@ -111,10 +111,15 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
     if (tagPage > totalTagPages) setTagPage(totalTagPages);
   }, [tagPage, totalTagPages, allTagsQuery.data]);
 
-  if (!isAuthenticated) return null;
+  const recommendUnavailable = !isAuthenticated
+    || (recommendedTags.length === 0 && (tagsQuery.isError || !tagsQuery.isLoading));
 
-  // 推荐词典为空 / 同步失败 / 接口失败：推荐 tab 不渲染空壳，但仍允许切到全部标签
-  if (tab === 'recommend' && recommendedTags.length === 0 && (tagsQuery.isError || !tagsQuery.isLoading)) return null;
+  // 推荐不可用（未登录、词典为空或接口报错）时回落到「全部标签」，避免整块面板消失
+  useEffect(() => {
+    if (tab === 'recommend' && recommendUnavailable) {
+      setTab('all');
+    }
+  }, [tab, recommendUnavailable]);
 
   const handleRefreshTags = () => {
     setActiveTag(null);
@@ -199,7 +204,7 @@ export const JavGenrePanel: React.FC<JavGenrePanelProps> = ({ onCodeClick, layou
           onChange={(value) => setTab(value as GenreTab)}
           ariaLabel={t('jav:genreRec.tabRecommend')}
           options={[
-            { value: 'recommend', label: t('jav:genreRec.tabRecommend') },
+            ...(!recommendUnavailable ? [{ value: 'recommend', label: t('jav:genreRec.tabRecommend') }] : []),
             { value: 'all', label: t('jav:genreRec.tabAll') },
           ]}
         />

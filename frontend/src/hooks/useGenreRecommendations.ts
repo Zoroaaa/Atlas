@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores';
 import { javApi } from '@/services/api';
@@ -25,12 +25,14 @@ export function useGenreRecommendations() {
   const cacheKey = `genre-rec:tags:v3:${user?.id ?? ''}`;
   const forceRefreshRef = useRef(false);
 
+  const initialEntry = useMemo(() => (user?.id ? readValidCache(cacheKey) : null), [cacheKey, user?.id]);
+
   const query = useQuery<GenreRecommendationResult>({
     queryKey: ['genreRec', user?.id ?? ''],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const refresh = forceRefreshRef.current;
       forceRefreshRef.current = false;
-      const response = await javApi.genreRecommendations(refresh);
+      const response = await javApi.genreRecommendations(refresh, signal);
       if (!response.success || !response.data) {
         throw new Error(response.error?.message || response.message || '获取推荐标签失败');
       }
@@ -40,8 +42,8 @@ export function useGenreRecommendations() {
     },
     enabled: isAuthenticated,
     staleTime: GENRE_REC_CACHE_TTL,
-    initialData: user?.id ? () => readValidCache(cacheKey)?.data : undefined,
-    initialDataUpdatedAt: user?.id ? () => readValidCache(cacheKey)?.cachedAt : undefined,
+    initialData: initialEntry?.data,
+    initialDataUpdatedAt: initialEntry?.cachedAt,
     retry: 1,
   });
 

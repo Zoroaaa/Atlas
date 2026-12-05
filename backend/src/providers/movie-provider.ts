@@ -9,14 +9,6 @@ import { SearchProvider, SearchResultBase, SearchContext, HistoryEnrichment, Sug
 import { searchMovie } from '@/services/movie-search';
 import { resolveLiveSources } from '@/services/live-sources';
 
-/** 模块级注入的 TMDB API Key；为空时 suggestions 直接跳过，避免无效请求。 */
-let _tmdbApiKey: string | undefined;
-
-/** 注入 TMDB API Key（由运行时配置提供）。 */
-export function setTmdbApiKey(key: string | undefined): void {
-  _tmdbApiKey = key;
-}
-
 /** TMDB 搜索/热门 API 返回的条目 */
 interface TmdbApiItem {
   id: number;
@@ -80,11 +72,12 @@ export class MovieProvider implements SearchProvider {
   }
 
   /** TMDB 搜索建议；无 Key 或接口异常时返回空数组。 */
-  async suggestions(keyword: string): Promise<SuggestionItem[]> {
+  async suggestions(keyword: string, ctx?: Pick<SearchContext, 'apiKeys'>): Promise<SuggestionItem[]> {
+    const tmdbApiKey = ctx?.apiKeys?.['TMDB_API_KEY'];
     // 无 API Key 时直接返回空，避免无效请求
-    if (!_tmdbApiKey) return [];
+    if (!tmdbApiKey) return [];
     try {
-      const url = `https://api.themoviedb.org/3/search/multi?api_key=${_tmdbApiKey}&query=${encodeURIComponent(keyword)}&language=zh-CN&page=1`;
+      const url = `https://api.themoviedb.org/3/search/multi?api_key=${tmdbApiKey}&query=${encodeURIComponent(keyword)}&language=zh-CN&page=1`;
       const r = await fetch(url, {
         headers: { 'Accept': 'application/json' },
         signal: AbortSignal.timeout(8000),

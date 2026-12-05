@@ -21,7 +21,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary: [
-    'text-white font-semibold',
+    'text-stone-900 font-semibold',
     'bg-gradient-to-r from-[#d4a853] to-[#f59e0b]',
     'hover:from-[#c49a48] hover:to-[#d97706]',
     'shadow-md shadow-amber-500/20 hover:shadow-lg hover:shadow-amber-500/30',

@@ -112,13 +112,13 @@ const SideItem: React.FC<SideItemProps> = ({ label, icon, active, badge, collaps
   const className = clsx(
     'group relative flex h-[32px] w-full items-center gap-2.5 rounded-lg pl-7 pr-2 text-[12.5px] font-medium transition-colors',
     active
-      ? 'bg-gradient-to-r from-[#d4a853] to-[#f59e0b] text-white shadow-[0_6px_16px_-10px_rgba(245,158,11,.9)]'
+      ? 'bg-gradient-to-r from-[#d4a853] to-[#f59e0b] text-stone-900 shadow-[0_6px_16px_-10px_rgba(245,158,11,.9)]'
       : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/70 dark:hover:text-stone-100'
   );
 
   const content = (
     <>
-      <span className={clsx('flex-none', active ? 'text-white' : 'text-stone-400 dark:text-stone-500')}>{icon}</span>
+      <span className={clsx('flex-none', active ? 'text-stone-900' : 'text-stone-400 dark:text-stone-500')}>{icon}</span>
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {badge !== undefined && badge > 0 ? (
         <span className="flex h-4 min-w-4 flex-none items-center justify-center rounded-md bg-rose-500 px-1 text-[9px] font-bold text-white">
@@ -389,7 +389,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
                     {group.items.map((item) => (
                       <React.Fragment key={item.id}>
                         {item.sectionLabel ? (
-                          <div className="px-7 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.12em] text-stone-400 dark:text-stone-600">
+                          <div className="px-7 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-stone-500 dark:text-stone-400">
                             {item.sectionLabel}
                           </div>
                         ) : null}
@@ -413,7 +413,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
 
         <div className="flex-none border-t border-stone-200/70 px-2.5 py-2 dark:border-stone-800/70">
           <div className={clsx('flex items-center gap-2 px-1 pt-1', collapsed && 'justify-center')}>
-            <span className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-gradient-to-br from-[#d4a853] to-[#f59e0b] text-[11px] font-semibold text-white">
+            <span className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-gradient-to-br from-[#d4a853] to-[#f59e0b] text-[11px] font-semibold text-stone-900">
               {user?.username?.[0]?.toUpperCase() || 'U'}
             </span>
             {!collapsed && (
@@ -434,7 +434,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
       </aside>
 
       <div className={clsx('flex min-h-screen flex-col transition-[padding] duration-300 ease-out', collapsed ? 'pl-[72px]' : 'pl-[232px]')}>
-        <header className="sticky top-0 z-40 flex h-16 flex-none items-center gap-2 border-b border-stone-200/70 bg-stone-50/80 px-6 backdrop-blur-xl safe-area-inset-top dark:border-stone-800/70 dark:bg-[#0a0a0b]/80">
+        <header className="sticky top-0 z-40 flex min-h-[calc(4rem+env(safe-area-inset-top))] flex-none items-center gap-2 border-b border-stone-200/70 bg-stone-50/80 px-6 backdrop-blur-xl safe-area-inset-top dark:border-stone-800/70 dark:bg-[#0a0a0b]/80">
           {currentGroup ? (
             <button
               type="button"

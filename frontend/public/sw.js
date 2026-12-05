@@ -28,7 +28,26 @@ const STATIC_ASSETS = [
  * 换账号或刚写完就会看到别人的/过期的数据。
  */
 const API_CACHE_CONFIG = {
-  '/api/config/public': { strategy: 'stale-while-revalidate' }
+  '/api/config/public': { strategy: 'stale-while-revalidate' },
+  '/api/user/favorites': { strategy: 'network-first', userScoped: true },
+  '/api/user/search-history': { strategy: 'network-first', userScoped: true },
+};
+
+function hashToken(token) {
+  let h = 2166136261;
+  for (let i = 0; i < token.length; i++) {
+    h ^= token.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function buildUserScopedCacheKey(request) {
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth) return null;
+  const sep = request.url.includes('?') ? '&' : '?';
+  return new Request(`${request.url}${sep}_sw_u=${hashToken(auth)}`);
+}
 };
 
 function getApiCacheConfig(url) {
@@ -48,7 +67,9 @@ async function cacheFirst(request, cacheName) {
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-      cache.put(request, networkResponse.clone());
+    if (networkResponse.ok && cacheKey) {
+      cache.put(cacheKey, networkResponse.clone());
+    }
     }
     return networkResponse;
   } catch (error) {
@@ -70,7 +91,9 @@ async function assetCacheFirst(request, cacheName) {
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok && isValidAsset(networkResponse)) {
-      cache.put(request, networkResponse.clone());
+    if (networkResponse.ok && cacheKey) {
+      cache.put(cacheKey, networkResponse.clone());
+    }
     }
     // 即使不是有效资产也原样返回（浏览器会按 200 处理，
     // 但至少不会在下次从缓存中再次返回错误的 HTML）
@@ -89,17 +112,21 @@ function isValidAsset(response) {
          ct.includes('svg') || ct.includes('woff');
 }
 
-async function networkFirst(request, cacheName) {
+async function networkFirst(request, cacheName, userScoped = false) {
+  const cache = await caches.open(cacheName);
+  const cacheKey = userScoped ? buildUserScopedCacheKey(request) : request;
   const cache = await caches.open(cacheName);
   
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-      cache.put(request, networkResponse.clone());
+    if (networkResponse.ok && cacheKey) {
+      cache.put(cacheKey, networkResponse.clone());
+    }
     }
     return networkResponse;
   } catch (error) {
-    const cachedResponse = await cache.match(request);
+    const cachedResponse = cacheKey ? await cache.match(cacheKey) : null;
     if (cachedResponse) {
       return cachedResponse;
     }
@@ -116,7 +143,9 @@ async function staleWhileRevalidate(request, cacheName) {
   
   const fetchPromise = fetch(request).then(networkResponse => {
     if (networkResponse.ok) {
-      cache.put(request, networkResponse.clone());
+    if (networkResponse.ok && cacheKey) {
+      cache.put(cacheKey, networkResponse.clone());
+    }
     }
     return networkResponse;
   }).catch(() => null);
@@ -204,7 +233,7 @@ self.addEventListener('fetch', (event) => {
       return;
     }
     if (config.strategy === 'network-first') {
-      event.respondWith(networkFirst(request, API_CACHE_NAME));
+      event.respondWith(networkFirst(request, API_CACHE_NAME, Boolean(config.userScoped)));
     } else {
       event.respondWith(staleWhileRevalidate(request, API_CACHE_NAME));
     }

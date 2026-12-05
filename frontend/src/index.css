@@ -517,43 +517,7 @@
   }
 
   /* --- Header / Layout --- */
-  .mobile-header {
-    @apply sticky top-0 z-40;
-    background: var(--glass-bg);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border-bottom: 1px solid var(--glass-border);
-  }
-  .mobile-header-inner {
-    @apply flex items-center justify-between h-14 sm:h-16;
-    @apply px-4 sm:px-5 lg:px-8;
-  }
-  .mobile-header-actions { @apply flex items-center gap-1; }
-  .mobile-header-btn {
-    @apply p-2 rounded-xl transition-all duration-200;
-    @apply text-stone-500 hover:text-stone-700 hover:bg-stone-100;
-    @apply dark:text-stone-400 dark:hover:text-stone-200 dark:hover:bg-stone-800;
-    @apply active:scale-95;
-  }
-  .mobile-user-info {
-    @apply hidden sm:flex items-center gap-2 ml-2 pl-3 border-l border-stone-200 dark:border-stone-700;
-  }
-  .mobile-user-avatar {
-    @apply w-7 h-7 rounded-lg flex items-center justify-center text-stone-900 text-xs font-bold;
-    background: linear-gradient(135deg, #d4a853 0%, #f59e0b 100%);
-    box-shadow: 0 2px 8px rgba(212,168,83,0.25);
-  }
-  .mobile-logout-btn {
-    @apply p-2 rounded-xl text-stone-400 hover:text-red-500 hover:bg-red-50;
-    @apply dark:hover:bg-red-900/20 transition-all duration-200 ml-1;
-  }
-
-  /* Dashboard */
-  .dashboard-sidebar {
-    @apply fixed inset-y-0 left-0 z-50 flex flex-col;
-    @apply bg-white dark:bg-[#111113] border-r border-stone-200/80 dark:border-stone-800/80;
-    @apply transition-all duration-300 ease-in-out;
-  }
+  /* Dashboard Header（仍被管理/个人页头部使用） */
   .dashboard-header {
     @apply sticky top-0 z-30;
     height: calc(3.5rem + env(safe-area-inset-top));
@@ -620,81 +584,7 @@
     @apply bg-stone-100/40 dark:bg-stone-900/40 border-stone-200/30 dark:border-stone-700/20 opacity-60;
   }
 
-  /* --- Sources Sidebar --- */
-  .sources-sidebar {
-    @apply relative bg-white dark:bg-[#111113]/80
-           border-l border-stone-200/60 dark:border-stone-700/60
-           rounded-r-2xl overflow-hidden
-           transition-all duration-300 ease-in-out flex flex-col
-           max-h-[calc(100dvh-120px)] self-start sticky top-[88px];
-  }
 
-  .sources-sidebar.expanded {
-    @apply w-[320px] xl:w-[340px];
-  }
-
-  .sources-sidebar.collapsed {
-    @apply w-16 flex flex-col items-center py-4 gap-3;
-  }
-
-  .sidebar-header {
-    @apply sticky top-0 z-10 px-4 py-3
-           bg-white/95 dark:bg-[#111113]/95
-           backdrop-blur-sm border-b
-           border-stone-100 dark:border-stone-800;
-  }
-
-  .sidebar-title {
-    @apply text-base font-semibold text-stone-900 dark:text-stone-100;
-  }
-
-  .stats-row {
-    @apply flex items-center gap-3 mt-2 text-xs text-stone-500 dark:text-stone-400;
-  }
-
-  .sidebar-content {
-    @apply overflow-y-auto px-3 py-2 flex-1;
-    max-height: calc(100dvh - 220px);
-  }
-
-  .sidebar-toggle-btn {
-    @apply w-11 h-11 rounded-xl flex items-center justify-center
-           text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20
-           transition-all active:scale-95 mx-auto;
-  }
-
-  .icon-btn-sm {
-    @apply p-1.5 rounded-lg text-stone-400 hover:text-stone-600
-           hover:bg-stone-100 dark:hover:text-stone-300
-           dark:hover:bg-stone-800 transition-all active:scale-95;
-  }
-
-  /* --- Mobile Drawer --- */
-  .mobile-drawer {
-    @apply fixed bottom-0 left-0 right-0 z-50 lg:hidden
-           bg-white dark:bg-[#111113]
-           rounded-t-2xl shadow-2xl
-           transform translate-y-full
-           transition-transform duration-300 ease-out;
-    max-height: 85vh;
-  }
-
-  .mobile-drawer.open {
-    @apply translate-y-0;
-  }
-
-  .drawer-header {
-    @apply sticky top-0 z-10 flex items-center justify-between
-           px-4 py-3 border-b
-           border-stone-200 dark:border-stone-700
-           bg-white dark:bg-[#111113]
-           rounded-t-2xl;
-  }
-
-  .drawer-content {
-    @apply overflow-y-auto px-4 py-3;
-    max-height: calc(85vh - 120px);
-  }
 
   .mobile-nav-btn {
     @apply p-2.5 rounded-xl transition-all duration-200;
@@ -786,7 +676,8 @@
   }
 
   .panel-rail { }
-  @media (min-width: 1024px) {
+  /* SearchWorkspace 在 xl (1280px) 才切为双栏，避免 lg–xl 堆叠时出现多余左边框 */
+  @media (min-width: 1280px) {
     .panel-rail { border-left: 1px solid rgba(231, 229, 228, 0.7); }
   }
   .dark .panel-rail {
@@ -1029,9 +920,9 @@
    覆盖触屏设备（含 641–1023 的平板）与窄屏：同一批按钮不应在平板比手机更难点击。
    pointer: coarse 用于大屏触控设备，窄屏规则兜底鼠标模拟的窄窗口。 */
 @media (max-width: 1023px), (pointer: coarse) {
-  button, a, input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  /* 仅约束表单输入高度，避免全局撑大内联 <a> 链接与紧凑工具栏按钮 */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
     min-height: 44px;
-    min-width: 44px;
   }
 
   input[type="checkbox"], input[type="radio"] {
@@ -1050,7 +941,10 @@
     scroll-behavior: smooth;
   }
 
-  .search-input {
+  /* 移动端保持 >=16px，防止 iOS Safari / WKWebView 聚焦输入框时自动缩放页面 */
+  .search-input,
+  .dock-input,
+  .input-modern {
     font-size: 16px;
   }
 

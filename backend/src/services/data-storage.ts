@@ -4,7 +4,7 @@
  * 约束：不保存用户个人信息；content_data 只存元数据，磁力/下载链接统一进 sources 表；
  * 列表类结果首采 detail_completed=0，JAV 番号走详情补全路径并按字段完整度判定。
  */
-import { generateId } from '@/utils';
+import { generateId, mapWithConcurrency } from '@/utils';
 import type { JavEntityLink, MagnetItem } from './jav-utils';
 import {
   applyJavDetailAbsent,
@@ -641,12 +641,12 @@ export async function persistDataRecord(
       }
     }
 
-    for (const write of writes) {
+    await mapWithConcurrency(writes, 4, async (write) => {
       const recordId = await upsertRecord(db, write.payload);
       if (recordId && write.sources.length) {
         await insertSources(db, recordId, write.sources);
       }
-    }
+    });
   } catch (err) {
     console.error('[data-storage] persistDataRecord error:', err);
   }

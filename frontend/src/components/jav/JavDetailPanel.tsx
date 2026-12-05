@@ -182,6 +182,7 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
   const [showAll, setShowAll] = useState(false);
   const [playModal, setPlayModal] = useState<{ magnet: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedAll, setCopiedAll] = useState(false);
   const [sortBy, setSortBy] = useState<MagnetSort>('default');
   const [hdOnly, setHdOnly] = useState(false);
 
@@ -220,26 +221,51 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
     );
   }
 
+  const handleCopyAll = async () => {
+    if (processed.length === 0) return;
+    const ok = await copyToClipboard(processed.map((item) => item.magnet).join('\n'));
+    if (ok) {
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 2000);
+    }
+  };
+
   return (
     <div className="space-y-1">
-      <GroupedFilterBar
-        className="!px-0 !pb-2"
-        sortLabel={t('jav:detail.magnetSort')}
-        sortOptions={[
-          { value: 'default', label: t('jav:detail.magnetSortDefault') },
-          { value: 'size', label: t('jav:detail.magnetSortBySize') },
-          { value: 'date', label: t('jav:detail.magnetSortByDate') },
-          { value: 'name', label: t('jav:detail.magnetSortByName') },
-        ]}
-        sortValue={sortBy}
-        onSortChange={(value) => setSortBy(value as MagnetSort)}
-        filterOptions={hdCount > 0 ? [
-          { value: 'all', label: t('jav:detail.magnetFilterAll'), count: magnets.length },
-          { value: 'hd', label: t('jav:detail.magnetFilterHd'), count: hdCount },
-        ] : undefined}
-        filterValue={hdOnly ? 'hd' : 'all'}
-        onFilterChange={(value) => setHdOnly(value === 'hd')}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+        <GroupedFilterBar
+          className="!px-0 !pb-0"
+          sortLabel={t('jav:detail.magnetSort')}
+          sortOptions={[
+            { value: 'default', label: t('jav:detail.magnetSortDefault') },
+            { value: 'size', label: t('jav:detail.magnetSortBySize') },
+            { value: 'date', label: t('jav:detail.magnetSortByDate') },
+            { value: 'name', label: t('jav:detail.magnetSortByName') },
+          ]}
+          sortValue={sortBy}
+          onSortChange={(value) => setSortBy(value as MagnetSort)}
+          filterOptions={hdCount > 0 ? [
+            { value: 'all', label: t('jav:detail.magnetFilterAll'), count: magnets.length },
+            { value: 'hd', label: t('jav:detail.magnetFilterHd'), count: hdCount },
+          ] : undefined}
+          filterValue={hdOnly ? 'hd' : 'all'}
+          onFilterChange={(value) => setHdOnly(value === 'hd')}
+        />
+        {processed.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => void handleCopyAll()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-200 px-2.5 py-1 text-[11px] font-medium text-surface-600 transition-colors hover:border-primary-300 hover:text-primary-600 dark:border-surface-700 dark:text-surface-300 dark:hover:border-primary-700 dark:hover:text-primary-400"
+          >
+            {copiedAll ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>
+              {copiedAll
+                ? t('jav:detail.copiedAllMagnets')
+                : t('jav:detail.copyAllMagnets', { count: processed.length })}
+            </span>
+          </button>
+        ) : null}
+      </div>
 
       {/* 表头 */}
       <div className="hidden grid-cols-[minmax(0,1fr)_120px] items-center gap-2 border-b border-surface-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-surface-400 dark:border-surface-800 sm:grid">

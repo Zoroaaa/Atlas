@@ -139,8 +139,8 @@ export const JavRankingsPanel: React.FC<JavRankingsPanelProps> = ({ onCodeClick,
   const activeItems = view === 'history' ? entriesQuery.data?.items ?? [] : latestItems;
 
   const pageSize = layout === 'page' ? 15 : JAV_RANKINGS_PAGE_SIZE;
-  // 页面布局下移动端抵消外层卡片内边距，让榜单行贴近屏幕边缘，减少左右大片留白
-  const listClassName = layout === 'page' ? '-mx-5 space-y-0.5 sm:mx-0' : 'space-y-0.5 px-2 sm:px-0';
+  // 页面布局由 DiscoverPage 在移动端收窄外层卡片横向留白，无需负边距抵消
+  const listClassName = layout === 'page' ? 'space-y-0.5' : 'space-y-0.5 px-2 sm:px-0';
   const totalPages = Math.max(1, Math.ceil(activeItems.length / pageSize));
   const pageItems = activeItems.slice((page - 1) * pageSize, page * pageSize);
 

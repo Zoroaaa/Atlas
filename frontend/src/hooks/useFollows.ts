@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { followApi, ApiError } from '@/services/api';
 import { useAuthStore } from '@/stores';
@@ -42,6 +43,10 @@ export function useFollows() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const cacheKey = `${FOLLOW_CACHE_PREFIX}list:${userId}`;
+  const initialFollowsEntry = useMemo(
+    () => (userId ? readPersisted<FollowsData>(cacheKey, FOLLOW_CACHE_TTL) : null),
+    [userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: followKeys.list(userId),
@@ -53,10 +58,10 @@ export function useFollows() {
     enabled: isAuthenticated && !!userId,
     staleTime: FOLLOW_STALE_TIME,
     refetchInterval: followRefreshInterval,
-    initialData: userId ? () => readPersisted<FollowsData>(cacheKey, FOLLOW_CACHE_TTL)?.data : undefined,
-    initialDataUpdatedAt: userId
-      ? () => readPersisted<FollowsData>(cacheKey, FOLLOW_CACHE_TTL)?.cachedAt
-      : undefined,
+    initialData: initialFollowsEntry?.data,
+    initialDataUpdatedAt: initialFollowsEntry?.cachedAt,
+
+
   });
 }
 
@@ -73,6 +78,10 @@ export function useFollowFeed(
   // 只缓存默认视图（无关注对象筛选），筛选组合不落本地避免缓存膨胀
   const persist = !entity;
   const cacheKey = `${FOLLOW_CACHE_PREFIX}feed:${userId}:${tab}:${pageSize}:${page}:${entity || 'all'}`;
+  const initialFeedEntry = useMemo(
+    () => (persist && userId ? readPersisted<FollowFeedData>(cacheKey, FOLLOW_CACHE_TTL) : null),
+    [persist, userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: followKeys.feed(userId, tab, page, pageSize, entity),
@@ -85,12 +94,12 @@ export function useFollowFeed(
     staleTime: persist ? FOLLOW_STALE_TIME : 5 * 60 * 1000,
     refetchInterval: persist ? followRefreshInterval : false,
     placeholderData: keepPreviousData,
-    initialData: persist && userId
-      ? () => readPersisted<FollowFeedData>(cacheKey, FOLLOW_CACHE_TTL)?.data
-      : undefined,
-    initialDataUpdatedAt: persist && userId
-      ? () => readPersisted<FollowFeedData>(cacheKey, FOLLOW_CACHE_TTL)?.cachedAt
-      : undefined,
+    initialData: initialFeedEntry?.data,
+
+
+    initialDataUpdatedAt: initialFeedEntry?.cachedAt,
+
+
   });
 }
 

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query';
 import { userApi } from '@/services/api';
 import { useAuthStore } from '@/stores';
@@ -49,6 +50,10 @@ export function useFavoritesPage(page: number, pageSize = FAVORITES_PAGE_SIZE, o
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const cacheKey = `${FAV_CACHE_PREFIX}page:${userId}:${pageSize}:${page}`;
+  const initialEntry = useMemo(
+    () => (persist && userId ? readPersisted<FavoritesPageData>(cacheKey, FAVORITES_CACHE_TTL) : null),
+    [persist, userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: favoritesKeys.page(userId, pageSize, page, opts),
@@ -61,8 +66,8 @@ export function useFavoritesPage(page: number, pageSize = FAVORITES_PAGE_SIZE, o
     enabled: isAuthenticated && !!userId,
     staleTime: persist ? FAVORITES_CACHE_TTL : 60 * 1000,
     placeholderData: keepPreviousData,
-    initialData: persist ? () => readPersisted<FavoritesPageData>(cacheKey, FAVORITES_CACHE_TTL)?.data : undefined,
-    initialDataUpdatedAt: persist ? () => readPersisted<FavoritesPageData>(cacheKey, FAVORITES_CACHE_TTL)?.cachedAt : undefined,
+    initialData: initialEntry?.data,
+    initialDataUpdatedAt: initialEntry?.cachedAt,
   });
 }
 
@@ -71,6 +76,10 @@ export function useFavoriteIndex() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const userId = useAuthStore((s) => s.user?.id);
   const cacheKey = `${FAV_CACHE_PREFIX}index:${userId}`;
+  const initialIndexEntry = useMemo(
+    () => (userId ? readPersisted<FavoriteRef[]>(cacheKey, FAVORITES_CACHE_TTL) : null),
+    [userId, cacheKey]
+  );
 
   return useQuery({
     queryKey: favoritesKeys.index(userId),
@@ -82,8 +91,8 @@ export function useFavoriteIndex() {
     },
     enabled: isAuthenticated && !!userId,
     staleTime: FAVORITES_CACHE_TTL,
-    initialData: () => readPersisted<FavoriteRef[]>(cacheKey, FAVORITES_CACHE_TTL)?.data,
-    initialDataUpdatedAt: () => readPersisted<FavoriteRef[]>(cacheKey, FAVORITES_CACHE_TTL)?.cachedAt,
+    initialData: initialIndexEntry?.data,
+    initialDataUpdatedAt: initialIndexEntry?.cachedAt,
   });
 }
 

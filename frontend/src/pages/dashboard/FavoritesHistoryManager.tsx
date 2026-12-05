@@ -90,6 +90,7 @@ export const FavoritesManager: React.FC = () => {
   const ungroupedCount = groupsData?.ungroupedCount ?? 0;
 
   const [activeGroup, setActiveGroup] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'want' | 'watched'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'title'>('date');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -106,11 +107,14 @@ export const FavoritesManager: React.FC = () => {
     groupId: activeGroup === 'all' ? undefined : activeGroup,
   });
   const favorites = pageData?.favorites ?? [];
+  const displayedFavorites = statusFilter === 'all'
+    ? favorites
+    : favorites.filter((item) => (item.status || 'want') === statusFilter);
   const total = pageData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / DASHBOARD_PAGE_SIZE));
 
   // 切换筛选/排序时回到第一页并清空跨页选择，避免批量操作误伤已隐藏的条目
-  useEffect(() => { setPage(1); setSelectedItems(new Set()); }, [debouncedQuery, sortBy, sortOrder, activeGroup]);
+  useEffect(() => { setPage(1); setSelectedItems(new Set()); }, [debouncedQuery, sortBy, sortOrder, activeGroup, statusFilter]);
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
   // 当前分组被删除后回到「全部」，避免停留在没有来源的空视图
   useEffect(() => {
@@ -142,6 +146,21 @@ export const FavoritesManager: React.FC = () => {
         toast.error(result.message || t('dashboard:favoritesHistory.favorites.statusUpdateFailed'));
       }
     } catch (_error) {
+      toast.error(t('dashboard:favoritesHistory.favorites.statusUpdateFailed'));
+    }
+  };
+
+  const handleBatchStatus = async (status: 'want' | 'watched') => {
+    if (selectedItems.size === 0) return;
+    const ids = Array.from(selectedItems);
+    const results = await Promise.allSettled(
+      ids.map((id) => updateStatusMutation.mutateAsync({ id, status }))
+    );
+    const succeeded = results.filter((r) => r.status === 'fulfilled' && r.value.success).length;
+    if (succeeded > 0) {
+      setSelectedItems(new Set());
+      toast.success(t('dashboard:favoritesHistory.favorites.statusUpdateSuccess'));
+    } else {
       toast.error(t('dashboard:favoritesHistory.favorites.statusUpdateFailed'));
     }
   };
@@ -294,7 +313,22 @@ export const FavoritesManager: React.FC = () => {
       for (const item of data) {
         if (!item.title || !item.url) continue;
         try {
-          const res = await addFavoriteMutation.mutateAsync({ title: item.title, url: item.url, subtitle: item.subtitle, icon: item.icon, keyword: item.keyword });
+          const res = await addFavoriteMutation.mutateAsync({
+            title: item.title,
+            url: item.url,
+            subtitle: item.subtitle ?? undefined,
+            icon: item.icon ?? undefined,
+            keyword: item.keyword ?? undefined,
+            code: item.code ?? undefined,
+            cover: item.cover ?? undefined,
+            actors: item.actors ?? undefined,
+            duration: item.duration ?? undefined,
+            tags: item.tags ?? undefined,
+            releaseDate: item.releaseDate ?? undefined,
+            publisher: item.publisher ?? undefined,
+            magnetLink: item.magnetLink ?? undefined,
+            status: item.status === 'want' || item.status === 'watched' ? item.status : undefined,
+          });
           if (res.success) successCount++;
         } catch (_e) { /* 单条失败（如重复）跳过，不中断整批 */ }
       }
@@ -377,7 +411,17 @@ export const FavoritesManager: React.FC = () => {
               fullWidth
             />
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'want' | 'watched')}
+              aria-label={t('dashboard:favoritesHistory.favorites.statusFilterAll')}
+              className="px-4 py-2 rounded-lg border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100 focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="all">{t('dashboard:favoritesHistory.favorites.statusFilterAll')}</option>
+              <option value="want">{t('dashboard:favoritesHistory.favorites.statusWant')}</option>
+              <option value="watched">{t('dashboard:favoritesHistory.favorites.statusWatched')}</option>
+            </select>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'date' | 'title')}
@@ -423,6 +467,22 @@ export const FavoritesManager: React.FC = () => {
                 <option value="__ungrouped__">{t('dashboard:favoritesHistory.favorites.groupUngrouped')}</option>
               </select>
               <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleBatchStatus('want')}
+                disabled={updateStatusMutation.isPending}
+              >
+                {t('dashboard:favoritesHistory.favorites.statusWant')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleBatchStatus('watched')}
+                disabled={updateStatusMutation.isPending}
+              >
+                {t('dashboard:favoritesHistory.favorites.statusWatched')}
+              </Button>
+              <Button
                 variant="danger"
                 size="sm"
                 onClick={handleBatchRemove}
@@ -443,10 +503,10 @@ export const FavoritesManager: React.FC = () => {
         </Card>
       )}
 
-      {favorites.length > 0 ? (
+      {displayedFavorites.length > 0 ? (
         <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {favorites.map(favorite => (
+          {displayedFavorites.map(favorite => (
             <Card key={favorite.id} className="p-3 sm:p-4 border-surface-200/50 dark:border-surface-700/50 shadow-lg hover:shadow-xl transition-all duration-300">
               <div className="flex flex-col gap-2 sm:gap-3">
                 <div className="flex gap-3">

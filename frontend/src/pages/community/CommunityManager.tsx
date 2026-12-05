@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Hash } from 'lucide-react';
 import { Badge } from '@/components/ui';
 import { useCommunityStore } from '@/stores/communityStore';
@@ -12,6 +12,19 @@ type TabKey = 'browse' | 'my-posts' | 'favorites' | 'tags';
 
 export const CommunityManager: React.FC = () => {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTag = searchParams.get('tags') || '';
+
+  const toggleTagFilter = (tagName: string) => {
+    const normalized = tagName.replace(/^#/, '');
+    const next = new URLSearchParams(searchParams);
+    if (activeTag === normalized) {
+      next.delete('tags');
+    } else {
+      next.set('tags', normalized);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const pathToTab = (pathname: string): TabKey => {
     if (pathname === '/community/browse') return 'browse';
@@ -41,23 +54,35 @@ export const CommunityManager: React.FC = () => {
           <Hash className="w-4 h-4 text-primary-500 shrink-0" />
           {[...tags]
             .sort((a, b) => (b.postsCount || 0) - (a.postsCount || 0))
-            .map(t => (
-              <Badge
-                key={t.id}
-                variant="default"
-                size="md"
-                style={{
-                  backgroundColor: t.tagColor + '15',
-                  color: t.tagColor,
-                  border: `1px solid ${t.tagColor}30`,
-                }}
-              >
-                #{t.tagName.replace(/^#/, '')}
-                {(t.postsCount || 0) > 0 && (
-                  <span className="ml-1 opacity-60">({t.postsCount})</span>
-                )}
-              </Badge>
-            ))}
+            .map((t) => {
+              const tagValue = t.tagName.replace(/^#/, '');
+              const isSelected = activeTag === tagValue;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => toggleTagFilter(tagValue)}
+                  aria-pressed={isSelected}
+                  className="rounded-full transition-transform hover:scale-105 focus:outline-none"
+                >
+                  <Badge
+                    variant="default"
+                    size="md"
+                    className={isSelected ? 'ring-2 ring-primary-500/70 font-semibold' : 'cursor-pointer'}
+                    style={{
+                      backgroundColor: isSelected ? t.tagColor + '28' : t.tagColor + '15',
+                      color: t.tagColor,
+                      border: `1px solid ${isSelected ? t.tagColor : t.tagColor + '30'}`,
+                    }}
+                  >
+                    #{tagValue}
+                    {(t.postsCount || 0) > 0 && (
+                      <span className="ml-1 opacity-60">({t.postsCount})</span>
+                    )}
+                  </Badge>
+                </button>
+              );
+            })}
         </div>
       )}
 

@@ -28,6 +28,19 @@ export interface SearchResultItem extends SearchResult {
   description?: string;
 }
 
+function mapSourceCards(items: ReadonlyArray<SearchResponseItem>): SearchResultItem[] {
+  return items.map((r) => ({
+    sourceId: r.id,
+    sourceName: r.name,
+    sourceIcon: r.icon,
+    url: r.url,
+    subtitle: r.subtitle,
+    siteType: r.siteType,
+    category: r.category,
+    description: r.description,
+  }));
+}
+
 interface UseSearchFlowOptions {
   activeTab: SearchTabType;
   fetchJavDetail: (code: string) => void;
@@ -192,16 +205,7 @@ export function useSearchFlow({
               );
             }
             if (javData.results) {
-              const mapped: SearchResultItem[] = javData.results.map(r => ({
-                sourceId: r.id,
-                sourceName: r.name,
-                sourceIcon: r.icon,
-                url: r.url,
-                subtitle: r.subtitle,
-                siteType: r.siteType,
-                category: r.category,
-                description: r.description,
-              }));
+              const mapped = mapSourceCards(javData.results);
               setSearchResults(mapped);
               reportSourceUsage(mapped.map((item) => item.sourceId));
             }
@@ -210,16 +214,7 @@ export function useSearchFlow({
             if (response.data.resultType === 'novel') {
               const novelData = response.data as NovelEnrichedData;
               if (novelData.results && novelData.results.length > 0) {
-                const mapped = novelData.results.map(r => ({
-                  sourceId: r.id,
-                  sourceName: r.name,
-                  sourceIcon: r.icon,
-                  url: r.url,
-                  subtitle: r.subtitle,
-                  siteType: r.siteType,
-                  category: r.category,
-                  description: r.description,
-                }));
+                const mapped = mapSourceCards(novelData.results);
                 setSearchResults(mapped);
                 reportSourceUsage(mapped.map((item) => item.sourceId));
               } else {
@@ -228,23 +223,9 @@ export function useSearchFlow({
             } else {
               // Anime/Movie/Manga: 后端按「真实在跑的抓取器」注入源卡片（sourceCards），
               // 与 JAV/Novel 的 results 结构一致，统一映射到 searchResults 供右侧源栏使用
-              const cards = (response.data as {
-                sourceCards?: Array<{
-                  id: string; name: string; icon?: string; url: string;
-                  subtitle?: string; siteType: string; category: string; description?: string;
-                }>;
-              }).sourceCards;
+              const cards = (response.data as { sourceCards?: SearchResponseItem[] }).sourceCards;
               if (cards && cards.length > 0) {
-                const mapped = cards.map(r => ({
-                  sourceId: r.id,
-                  sourceName: r.name,
-                  sourceIcon: r.icon,
-                  url: r.url,
-                  subtitle: r.subtitle,
-                  siteType: r.siteType,
-                  category: r.category,
-                  description: r.description,
-                }));
+                const mapped = mapSourceCards(cards);
                 setSearchResults(mapped);
                 reportSourceUsage(mapped.map((item) => item.sourceId));
               } else {
@@ -279,16 +260,7 @@ export function useSearchFlow({
           }
         } else {
           const basicData = response.data as { results: SearchResponseItem[] };
-          const mappedResults: SearchResultItem[] = basicData.results.map(r => ({
-            sourceId: r.id,
-            sourceName: r.name,
-            sourceIcon: r.icon,
-            url: r.url,
-            subtitle: r.subtitle,
-            siteType: r.siteType,
-            category: r.category,
-            description: r.description,
-          }));
+          const mappedResults = mapSourceCards(basicData.results);
           setSearchResults(mappedResults);
           reportSourceUsage(mappedResults.map((item) => item.sourceId));
           if (mappedResults.length === 0) {

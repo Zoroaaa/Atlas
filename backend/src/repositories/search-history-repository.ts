@@ -314,11 +314,18 @@ export async function queryUserSearchStats(
   thisWeek: number;
   lastWeek: number;
 }> {
-  const [totalRow, topSources, recent, thisWeekRow, lastWeekRow] = await Promise.all([
+  const [countsRow, topSources, recent] = await Promise.all([
     db
-      .prepare('SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ?')
-      .bind(userId)
-      .first<{ count: number }>(),
+      .prepare(
+        `SELECT
+           COUNT(*) as total,
+           COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as thisWeek,
+           COALESCE(SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END), 0) as lastWeek
+         FROM user_search_history
+         WHERE user_id = ?`
+      )
+      .bind(windows.weekAgo, windows.twoWeeksAgo, windows.weekAgo, userId)
+      .first<{ total: number; thisWeek: number; lastWeek: number }>(),
     db
       .prepare(
         `SELECT source, COUNT(*) as count
@@ -336,25 +343,13 @@ export async function queryUserSearchStats(
       )
       .bind(userId)
       .all<{ query: string; created_at: number }>(),
-    db
-      .prepare(
-        'SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ? AND created_at >= ?'
-      )
-      .bind(userId, windows.weekAgo)
-      .first<{ count: number }>(),
-    db
-      .prepare(
-        'SELECT COUNT(*) as count FROM user_search_history WHERE user_id = ? AND created_at >= ? AND created_at < ?'
-      )
-      .bind(userId, windows.twoWeeksAgo, windows.weekAgo)
-      .first<{ count: number }>(),
   ]);
 
   return {
-    total: totalRow?.count || 0,
+    total: countsRow?.total || 0,
     topSources: topSources.results || [],
     recent: recent.results || [],
-    thisWeek: thisWeekRow?.count || 0,
-    lastWeek: lastWeekRow?.count || 0,
+    thisWeek: countsRow?.thisWeek || 0,
+    lastWeek: countsRow?.lastWeek || 0,
   };
 }

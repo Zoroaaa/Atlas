@@ -17,6 +17,7 @@ import {
   toSourceCards,
   type SearchSourceCard,
 } from '@/repositories/search-source-repository';
+import { computeSkippedScrapers } from '@/services/live-sources';
 
 export class NovelProvider implements SearchProvider {
   readonly id = 'novel';
@@ -27,20 +28,19 @@ export class NovelProvider implements SearchProvider {
 
   /** 小说搜索 + 注入跳转卡片；total 保持小说条数，不被卡片数量覆盖。 */
   async search(keyword: string, page: number, ctx: SearchContext): Promise<SearchResultBase> {
-    const result = (await searchNovel(keyword, page, { db: ctx.db })) as unknown as SearchResultBase & {
-      results?: SearchSourceCard[];
-    };
-
-    // 注入多源跳转卡片（total 保持 novels 数量，前端分页依赖）
     const sources = await listSourcesByCategory(ctx.db, {
       categoryId: ctx.categoryId,
       userId: ctx.user?.userId || '',
     });
-    result.results = await toSourceCards(
-      ctx.db,
-      filterEnabledSources(sources, ctx.disabledSources ?? null),
-      keyword
-    );
+    const enabled = filterEnabledSources(sources, ctx.disabledSources ?? null);
+    const skip = computeSkippedScrapers(ctx.categoryId, sources, enabled);
+
+    const result = (await searchNovel(keyword, page, { db: ctx.db, skip })) as unknown as SearchResultBase & {
+      results?: SearchSourceCard[];
+    };
+
+    // 注入多源跳转卡片（total 保持 novels 数量，前端分页依赖）
+    result.results = await toSourceCards(ctx.db, enabled, keyword);
 
     return result;
   }

@@ -56,7 +56,7 @@ export const MePage: React.FC = () => {
       <h1 className="mb-5 text-2xl font-bold text-stone-900 dark:text-stone-100">{t('nav:me.title')}</h1>
 
       <div className="flex items-center gap-4 rounded-2xl border border-stone-200/70 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900">
-        <div className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-gradient-to-br from-[#d4a853] to-[#f59e0b] text-xl font-semibold text-white shadow-sm">
+        <div className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-gradient-to-br from-[#d4a853] to-[#f59e0b] text-xl font-semibold text-stone-900 shadow-sm">
           {user?.username?.[0]?.toUpperCase() || 'U'}
         </div>
         <div className="min-w-0">

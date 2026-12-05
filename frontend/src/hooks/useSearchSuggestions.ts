@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   compactJavCode,
   isClassicJavCode,
@@ -31,7 +31,9 @@ export function useSearchSuggestions(options: UseSearchSuggestionsOptions = {}) 
   // 默认 500ms 防抖，快速输入时减少请求次数
   const { debounceMs = searchConfig.searchDebounceMs ?? 500, maxSuggestions = searchConfig.suggestionsMaxLimit, minChars = 2, source } = options; // API建议最小2字符，避免单字符无效请求
   const { keyword } = useSearchStore();
-  const { data: searchHistory = [] } = useSearchHistory(5);
+  // 与 useSearchFlow 共用 limit=20 的缓存，避免额外发一次 limit=5 的重复请求
+  const { data: allSearchHistory = [] } = useSearchHistory(20);
+  const searchHistory = useMemo(() => allSearchHistory.slice(0, 5), [allSearchHistory]);
   const isJavSource = source === 'jav_sources';
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);

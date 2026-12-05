@@ -24,14 +24,14 @@ export function useGenreWorks(tagKey: string | null) {
 
   const query = useQuery<GenreWorksResult>({
     queryKey: ['genreRec', 'works', user?.id ?? '', tagKey ?? ''],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const refresh = forceRefreshRef.current;
       forceRefreshRef.current = false;
       const response = await javApi.genreWorks({
         genre: tagKey as string,
         refresh,
         prevPage: lastPageRef.current,
-      });
+      }, signal);
 
       if (!response.success || !response.data) {
         const err: GenreWorksError = new Error(

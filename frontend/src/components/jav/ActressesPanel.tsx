@@ -119,7 +119,15 @@ export const ActressesPanel: React.FC<ActressesPanelProps> = ({ onCodeClick, lay
       <p className="type-micro">{t('jav:actresses.loadingActresses')}</p>
     </div>
   ) : hotQuery.error ? (
-    <p className="type-meta py-4 text-center">{String(hotQuery.error)}</p>
+    <p className="type-meta py-4 text-center">
+      <button
+        type="button"
+        onClick={() => hotQuery.refresh()}
+        className="text-primary-600 hover:underline dark:text-primary-300"
+      >
+        {t('jav:actresses.retry')}
+      </button>
+    </p>
   ) : hotItems.length === 0 ? (
     <p className="type-meta py-4 text-center">{t('jav:actresses.empty')}</p>
   ) : (

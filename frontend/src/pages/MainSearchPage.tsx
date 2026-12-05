@@ -311,7 +311,7 @@ export const MainSearchPage: React.FC = () => {
                 isDesktop ? (
                   <div className="px-4 py-6 sm:px-5">
                     <p className="type-meta mb-3">{t('home:mobileHome.desktopHint')}</p>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                       {([
                         ['recommend', Sparkles],
                         ['rankings', Trophy],

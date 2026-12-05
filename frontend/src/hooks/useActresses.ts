@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/services/api';
 import i18next from '@/i18n';
 import type { HotActressRanking } from '@/types/jav';
@@ -9,17 +10,17 @@ interface CacheEntry {
   cachedAt: number;
 }
 
-function readCache(): HotActressRanking | null {
+function readCacheEntry(): CacheEntry | null {
   try {
     const raw = localStorage.getItem(ACTRESSES_CACHE_KEY);
     if (!raw) return null;
-    const entry: CacheEntry = JSON.parse(raw);
+    const entry = JSON.parse(raw) as CacheEntry;
     if (Date.now() - entry.cachedAt > ACTRESSES_CACHE_TTL) {
       localStorage.removeItem(ACTRESSES_CACHE_KEY);
       return null;
     }
     if (!Array.isArray(entry.data?.items)) return null;
-    return entry.data;
+    return entry;
   } catch {
     return null;
   }
@@ -42,54 +43,42 @@ function clearCache(): void {
   }
 }
 
+/** 热门女优榜（React Query 共享缓存 + 本地持久化兜底） */
 export function useActresses() {
-  const [data, setData] = useState<HotActressRanking | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
+  const forceRefreshRef = useRef(false);
+  const initialEntry = useMemo(() => readCacheEntry(), []);
 
-  const fetchActresses = useCallback(async (force = false) => {
-    if (!force) {
-      const cached = readCache();
-      if (cached) {
-        setData(cached);
-        return;
-      }
-    } else {
-      clearCache();
-    }
-
-    const requestId = ++requestIdRef.current;
-    setIsLoading(true);
-    setError(null);
-
-    try {
+  const query = useQuery<HotActressRanking>({
+    queryKey: ['actresses'],
+    queryFn: async ({ signal }) => {
+      const force = forceRefreshRef.current;
+      forceRefreshRef.current = false;
       const resp = await apiClient.get<{ success: boolean; data: HotActressRanking }>(
-        `/jav/actresses${force ? '?refresh=1' : ''}`
+        `/jav/actresses${force ? '?refresh=1' : ''}`,
+        signal
       );
-      if (requestId !== requestIdRef.current) return;
-      if (resp.success && resp.data) {
-        writeCache(resp.data);
-        setData(resp.data);
-      } else {
-        setError(i18next.t('errors:hooks.actresses.fetchListFailed'));
+      if (!resp.success || !resp.data) {
+        throw new Error(i18next.t('errors:hooks.actresses.fetchListFailed'));
       }
-    } catch (err) {
-      if (requestId !== requestIdRef.current) return;
-      console.error('Actresses fetch error:', err);
-      setError(i18next.t('errors:hooks.actresses.networkFailed'));
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+      writeCache(resp.data);
+      return resp.data;
+    },
+    staleTime: ACTRESSES_CACHE_TTL,
+    initialData: initialEntry?.data,
+    initialDataUpdatedAt: initialEntry?.cachedAt,
+    retry: 1,
+  });
 
-  useEffect(() => {
-    fetchActresses(false);
-  }, [fetchActresses]);
+  const refresh = useCallback(() => {
+    clearCache();
+    forceRefreshRef.current = true;
+    void query.refetch();
+  }, [query]);
 
-  const refresh = useCallback(() => fetchActresses(true), [fetchActresses]);
-
-  return { data, isLoading, error, refresh };
+  return {
+    data: query.data ?? null,
+    isLoading: query.isLoading || query.isFetching,
+    error: query.error instanceof Error ? query.error.message : null,
+    refresh,
+  };
 }

@@ -4,7 +4,7 @@
  * 复用 useJavEntityWorks 取数与 FollowButton 关注；作品点击仍走 LibraryDetailModal，
  * 不在这里重新实现详情逻辑。URL 中的 key 只保留 slug（不带类型前缀）。
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw } from 'lucide-react';
@@ -17,12 +17,14 @@ import { buildEntityApiPath, normalizeEntityKey } from '@/utils/javEntity';
 import { AppShell, UnifiedNavBar } from '@/components/layout';
 import { LibraryDetailModal } from '@/components/search';
 import type { LibraryDetailTarget } from '@/components/search';
-import { EmptyBlock, LoadingBlock } from '@/components/workbench';
+import { EmptyBlock, LoadingBlock, Pagination, Segmented } from '@/components/workbench';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { ProxyImage } from '@/components/ui';
 import { getProxyImageUrl } from '@/utils/imageProxy';
 
 const VALID_KINDS: readonly JavEntityKind[] = ['director', 'studio', 'label', 'series', 'tag'];
+const ENTITY_PAGE_SIZE = 20;
+type EntityWorksSort = 'default' | 'date' | 'code';
 
 const KIND_LABEL_KEY: Record<JavEntityKind, string> = {
   director: 'jav:detail.director',
@@ -74,6 +76,25 @@ export const JavEntityPage: React.FC = () => {
   const { items, externalUrl, status, reload } = useJavEntityWorks(entity);
 
   const [detail, setDetail] = useState<LibraryDetailTarget | null>(null);
+  const [worksPage, setWorksPage] = useState(1);
+  const [worksSort, setWorksSort] = useState<EntityWorksSort>('default');
+
+  const sortedItems = useMemo(() => {
+    if (worksSort === 'default') return items;
+    const copy = [...items];
+    if (worksSort === 'date') {
+      copy.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    } else if (worksSort === 'code') {
+      copy.sort((a, b) => a.code.localeCompare(b.code));
+    }
+    return copy;
+  }, [items, worksSort]);
+  const totalWorksPages = Math.max(1, Math.ceil(sortedItems.length / ENTITY_PAGE_SIZE));
+  const pagedItems = sortedItems.slice((worksPage - 1) * ENTITY_PAGE_SIZE, worksPage * ENTITY_PAGE_SIZE);
+
+  useEffect(() => {
+    setWorksPage(1);
+  }, [items, worksSort]);
   const goSearch = useCallback((keyword: string) => {
     navigate(`/main?tab=jav&q=${encodeURIComponent(keyword)}`);
   }, [navigate]);
@@ -185,8 +206,23 @@ export const JavEntityPage: React.FC = () => {
                     className="bg-transparent"
                   />
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {items.map((item) => (
+                  <>
+                    {items.length > 1 ? (
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <Segmented
+                          value={worksSort}
+                          onChange={(value) => setWorksSort(value as EntityWorksSort)}
+                          ariaLabel={t('jav:detail.magnetSort')}
+                          options={[
+                            { value: 'default', label: t('jav:detail.magnetSortDefault') },
+                            { value: 'date', label: t('jav:detail.magnetSortByDate') },
+                            { value: 'code', label: t('jav:detail.magnetSortByName') },
+                          ]}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                      {pagedItems.map((item) => (
                       <button
                         key={`${item.code}-${item.date ?? ''}`}
                         type="button"
@@ -216,6 +252,14 @@ export const JavEntityPage: React.FC = () => {
                       </button>
                     ))}
                   </div>
+                  <Pagination
+                    page={worksPage}
+                    totalPages={totalWorksPages}
+                    onChange={setWorksPage}
+                    prevLabel={t('jav:genreRec.prevPage')}
+                    nextLabel={t('jav:genreRec.nextPage')}
+                  />
+                  </>
                 )}
               </div>
             </>

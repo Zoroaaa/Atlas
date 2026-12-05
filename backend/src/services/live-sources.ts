@@ -42,6 +42,11 @@ const LIVE_SCRAPERS: Record<string, ScraperSpec[]> = {
     { key: 'mangadex', host: 'mangadex.org' },
     { key: 'mangaupdates', host: 'mangaupdates.com' },
   ],
+  novel_sources: [
+    { key: 'zxcs', host: 'zxcs.zip' },
+    { key: 'qishu', host: 'qishuxia.com' },
+    { key: 'bqzwx', host: 'biqugezwx.com' },
+  ],
 };
 
 function hostOf(urlTemplate: string): string {
@@ -50,6 +55,30 @@ function hostOf(urlTemplate: string): string {
   } catch {
     return '';
   }
+}
+
+/** 根据分类与源启用状态计算被用户显式禁用的抓取器 key 集合。 */
+export function computeSkippedScrapers(
+  categoryId: string,
+  rows: ReadonlyArray<{ id: string; owner_id: string | null; url_template: string }>,
+  enabled: ReadonlyArray<{ id: string }>
+): Set<string> {
+  const specs = LIVE_SCRAPERS[categoryId] || [];
+  if (specs.length === 0) return new Set();
+
+  const enabledIds = new Set(enabled.map((row) => row.id));
+  const systemRows = rows.filter((row) => row.owner_id === null);
+  const skip = new Set<string>();
+
+  for (const spec of specs) {
+    // 只有「该 host 下的系统源配置全部被禁用」才跳过，避免误伤同 host 其他源
+    const matched = systemRows.filter((r) => hostOf(r.url_template).endsWith(spec.host));
+    if (matched.length === 0) continue;
+    if (!matched.some((r) => enabledIds.has(r.id))) {
+      skip.add(spec.key);
+    }
+  }
+  return skip;
 }
 
 export interface LiveSources {

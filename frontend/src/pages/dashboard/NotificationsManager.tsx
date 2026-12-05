@@ -13,6 +13,7 @@ import { notificationApi } from '@/services/api';
 import { describeNotification, notificationTargetPath } from '@/components/notifications/notificationView';
 import { NotificationDetailModal } from '@/components/notifications/NotificationDetailModal';
 import { formatRelativeTime } from '@/utils/relativeTime';
+import { usePullToRefresh } from '@/components/layout/PullToRefresh';
 import {
   classifyPushError,
   resolvePushUi,
@@ -24,7 +25,7 @@ import type { NotificationItem } from '@/types';
 const PAGE_SIZE = 20;
 /**
  * 设置页里展示的通知类型。
- * follow.release_soon 在服务端没有生产者（即将发售提醒未上线），不在此列出。
+ * 即将发售提醒（T-7 / T-3 / T-1，release-reminder.ts）已在服务端合并归入 follow.new_work（payload.kind = 'release'），共用此处开关。
  */
 const PREF_GROUPS = [
   { id: 'follow', types: ['follow.new_work'] },
@@ -65,7 +66,10 @@ const Inbox: React.FC = () => {
   const [page, setPage] = useState(1);
   const [detailItem, setDetailItem] = useState<NotificationItem | null>(null);
 
-  const { data, isLoading } = useNotificationInbox(page, PAGE_SIZE, true, unreadOnly, category);
+  const { data, isLoading, refetch } = useNotificationInbox(page, PAGE_SIZE, true, unreadOnly, category);
+  usePullToRefresh(async () => {
+    await refetch();
+  });
   const markRead = useMarkNotificationsRead();
   const { remove, clearRead } = useRemoveNotifications();
 

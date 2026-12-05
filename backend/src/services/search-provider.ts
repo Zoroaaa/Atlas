@@ -85,7 +85,7 @@ export interface SearchProvider {
   search(keyword: string, page: number, ctx: SearchContext): Promise<SearchResultBase>;
 
   /** 搜索建议（可选） */
-  suggestions?(keyword: string): Promise<SuggestionItem[]>;
+  suggestions?(keyword: string, ctx?: Pick<SearchContext, 'apiKeys'>): Promise<SuggestionItem[]>;
 
   /**
    * 从搜索结果提取写入搜索历史的增强字段（可选）

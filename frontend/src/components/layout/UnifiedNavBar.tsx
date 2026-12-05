@@ -172,7 +172,7 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
   return (
     <>
       {/* ── 顶栏 ───────────────────────────────────── */}
-      <header className="sticky top-0 z-40 glass safe-area-inset-top">
+      <header className="sticky top-0 z-40 glass safe-area-inset-top safe-area-inset-x">
         <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 min-w-0">
 
@@ -493,7 +493,7 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
                 setIsHelpModalOpen(false);
                 navigate('/help');
               }}
-              className="flex-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-amber-500/25 transition-all hover:from-amber-600 hover:to-orange-600"
+              className="flex-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-stone-900 shadow-md shadow-amber-500/25 transition-all hover:from-amber-600 hover:to-orange-600"
             >
               {t('nav:help.openCenter')}
             </button>
@@ -540,7 +540,7 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
                 setIsProxyConfirmOpen(false);
                 toggleProxy();
               }}
-              className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-md shadow-amber-500/25 transition-all"
+              className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-stone-900 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-md shadow-amber-500/25 transition-all"
             >
               {t('nav:proxyConfirm.confirm')}
             </button>

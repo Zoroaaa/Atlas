@@ -64,7 +64,7 @@ async function getActressStats(db: D1Database): Promise<ActressLibraryItem[]> {
 }
 
 /** 站内已有头像：关注表优先于 actress 记录，避免旧封面覆盖新头像 */
-async function getActressCovers(db: D1Database): Promise<Record<string, string>> {
+export async function getActressCovers(db: D1Database): Promise<Record<string, string>> {
   const cached = await getCachedJson<Record<string, string>>(COVERS_CACHE_KEY);
   if (cached) return cached;
 
@@ -90,7 +90,8 @@ async function getActressCovers(db: D1Database): Promise<Record<string, string>>
   return covers;
 }
 
-function lookupCover(covers: Record<string, string>, name: string): string | undefined {
+/** 按展示名查找头像：先用原名查，再用 JavBus 归一化名兜底 */
+export function lookupActressCover(covers: Record<string, string>, name: string): string | undefined {
   const direct = covers[valueKey(name)];
   if (direct) return direct;
   const normalized = normalizeActressKeyword(name);
@@ -106,7 +107,7 @@ export async function listActressLibrary(
   const [stats, covers] = await Promise.all([getActressStats(db), getActressCovers(db)]);
   const start = (page - 1) * pageSize;
   const items = stats.slice(start, start + pageSize).map((item) => {
-    const cover = lookupCover(covers, item.name);
+    const cover = lookupActressCover(covers, item.name);
     return cover ? { ...item, cover } : item;
   });
   return { items, total: stats.length, page, pageSize };

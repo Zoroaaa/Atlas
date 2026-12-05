@@ -6,6 +6,7 @@
 
 import { apiClient } from '@/services/api/client';
 import { getApiBaseUrl } from '@/constants';
+import { isNativeApp } from '@/utils/nativeShell';
 
 export interface ParsedMagnet {
   infoHash: string;    // 40 位小写 hex
@@ -72,6 +73,19 @@ export async function downloadTorrentFile(
 
   const hash = parsed.infoHash.toUpperCase();
   const name = (filename || parsed.name || hash).replace(/[/\\?%*:|"<>]/g, '_');
+  const directUrl = `https://itorrents.org/torrent/${hash}.torrent`;
+
+  // 原生壳（Android/iOS WebView）不支持 blob: <a download>，改由系统浏览器触发系统下载管理器
+  if (isNativeApp()) {
+    try {
+      const { Browser } = await import('@capacitor/browser');
+      await Browser.open({ url: directUrl });
+      return;
+    } catch {
+      window.open(directUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+  }
 
   // 1. 优先：后端代理（API 基址动态获取，与 services/api/client.ts 保持一致）
   const apiBase = getApiBaseUrl();
@@ -95,7 +109,6 @@ export async function downloadTorrentFile(
   }
 
   // 2. Fallback：itorrents.org 直链（跨域，部分浏览器会被 CORS 拦）
-  const directUrl = `https://itorrents.org/torrent/${hash}.torrent`;
   const a = document.createElement('a');
   a.href = directUrl;
   a.download = name + '.torrent';

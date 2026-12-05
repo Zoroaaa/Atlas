@@ -24,6 +24,7 @@ import {
 import { fetchActresses, fetchActressWorks, type ActressProfile } from '@/services/actress-search';
 import { resolveActressKeyword, lookupQueryVariants } from '@/services/alias-resolver';
 import { getLibraryJavDetail } from '@/services/library-detail';
+import { getCachedJson, putCachedJson } from '@/services/recommendation-utils';
 import {
   listSourcesByCategory,
   filterEnabledSources,
@@ -255,28 +256,32 @@ export class JavProvider implements SearchProvider {
     page: number,
     ctx: SearchContext
   ): Promise<JavSearchResult> {
-    let actresses: ActressProfile[] = [];
-    let actressError: string | null = null;
     // 先解析日文艺名：DB 别名优先，回退人工映射表 + OpenCC
     const normalizedKeyword = await resolveActressKeyword(ctx.db, keyword);
-    try {
-      actresses = await fetchActresses(keyword, normalizedKeyword);
-    } catch (e) {
-      actressError = e instanceof Error ? e.message : String(e);
-      console.error('[jav-provider] javbus actress search failed:', e);
-    }
 
-    // 作品列表与女优资料抓取解耦：资料源失败时仍尽量展示 JavBus 作品
-    let actressWorks: JavItem[] = [];
-    let worksError: string | null = null;
-    try {
-      actressWorks = await fetchActressWorks(keyword, normalizedKeyword);
-    } catch (e) {
-      worksError = e instanceof Error ? e.message : String(e);
-      console.error('[jav-provider] javbus actress works fetch failed:', e);
-    }
+    // 女优资料、作品列表与多源卡片互不依赖，并行执行缩短首屏响应时间
+    const [actressOutcome, worksOutcome, results] = await Promise.all([
+      fetchActresses(keyword, normalizedKeyword)
+        .then((data) => ({ data, error: null as string | null }))
+        .catch((e) => {
+          const msg = e instanceof Error ? e.message : String(e);
+          console.error('[jav-provider] javbus actress search failed:', e);
+          return { data: [] as ActressProfile[], error: msg };
+        }),
+      fetchActressWorks(keyword, normalizedKeyword)
+        .then((data) => ({ data, error: null as string | null }))
+        .catch((e) => {
+          const msg = e instanceof Error ? e.message : String(e);
+          console.error('[jav-provider] javbus actress works fetch failed:', e);
+          return { data: [] as JavItem[], error: msg };
+        }),
+      this.buildSourceCards(keyword, ctx),
+    ]);
 
-    const results = await this.buildSourceCards(keyword, ctx);
+    const actresses = actressOutcome.data;
+    const actressError = actressOutcome.error;
+    const actressWorks = worksOutcome.data;
+    const worksError = worksOutcome.error;
     // 搜索命中时以真实演员名回填，保证前端 JavBus 链接不会使用被 opencc 误转的名字
     const effectiveKeyword = actresses[0]?.name?.trim() || normalizedKeyword;
 
@@ -324,26 +329,40 @@ export class JavProvider implements SearchProvider {
       const compactKeyword = normalized.replace(/[-_]/g, '');
       if (!compactKeyword) return [];
 
-      // 从 JavBus 首页提取匹配的番号
-      const html = await getHtml('https://www.javbus.com/', 10000);
-      if (!html) return [];
+      // 缓存首页提取的番号列表（5 分钟），避免每个输入前缀都拉取整页 HTML
+      const HOMEPAGE_CODES_CACHE_KEY = 'javbus-homepage-codes-v1';
+      let allCodes = await getCachedJson<string[]>(HOMEPAGE_CODES_CACHE_KEY);
+      if (!allCodes) {
+        const html = await getHtml('https://www.javbus.com/', 10000);
+        if (!html) return [];
 
-      const codes: string[] = [];
-      const seen = new Set<string>();
-      const re = /<span[^>]*class="[^"]*id[^"]*"[^>]*>([A-Za-z0-9]+[-_][A-Za-z0-9]+)<\/span>/gi;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(html)) !== null) {
-        const c = normalizeJavCode(m[1]);
-        if (!isJavCodeLike(c)) continue;
-        const compact = c.replace(/[-_]/g, '');
-        if (compact.startsWith(compactKeyword) || compact.includes(compactKeyword)) {
-          if (codes.length < 10 && !seen.has(compact)) {
-            seen.add(compact);
-            codes.push(c);
+        allCodes = [];
+        const seenAll = new Set<string>();
+        const re = /<span[^>]*class="[^"]*id[^"]*"[^>]*>([A-Za-z0-9]+[-_][A-Za-z0-9]+)<\/span>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(html)) !== null) {
+          const c = normalizeJavCode(m[1]);
+          if (!isJavCodeLike(c)) continue;
+          const compact = c.replace(/[-_]/g, '');
+          if (!seenAll.has(compact)) {
+            seenAll.add(compact);
+            allCodes.push(c);
           }
         }
+        if (allCodes.length > 0) {
+          await putCachedJson(HOMEPAGE_CODES_CACHE_KEY, allCodes, 300);
+        }
       }
-      return codes.map(c => ({ text: c }));
+
+      const codes: string[] = [];
+      for (const c of allCodes) {
+        const compact = c.replace(/[-_]/g, '');
+        if (compact.startsWith(compactKeyword) || compact.includes(compactKeyword)) {
+          codes.push(c);
+          if (codes.length >= 10) break;
+        }
+      }
+      return codes.map((c) => ({ text: c }));
     } catch {
       return [];
     }

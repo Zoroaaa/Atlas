@@ -168,7 +168,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 safe-area-inset-x sm:p-4"
       onClick={handleOverlayClick}
     >
       <div
@@ -184,8 +184,8 @@ export const Modal: React.FC<ModalProps> = ({
         tabIndex={-1}
         className={clsx(
           'relative w-full bg-white dark:bg-surface-800 rounded-t-2xl sm:rounded-xl shadow-soft-lg focus:outline-none',
-          // 底部弹层：给全面屏手势条留出安全区，避免底部按钮被压住
-          'pb-[env(safe-area-inset-bottom)] sm:pb-0',
+          // 底部弹层：给全面屏手势条留出安全区（含横屏），避免底部按钮被压住
+          'pb-[env(safe-area-inset-bottom)]',
           'animate-scale-in max-h-[90vh] flex flex-col',
           isDragging ? 'will-change-transform' : 'transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]',
           sizeStyles[size]
