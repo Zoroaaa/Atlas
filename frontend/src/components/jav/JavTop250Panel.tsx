@@ -67,7 +67,7 @@ export const JavTop250Panel: React.FC<JavTop250PanelProps> = ({ onCodeClick, lay
         <Segmented
           value={section}
           onChange={(value) => setSection(value as JavTop250Section)}
-          ariaLabel={t('jav:top250.tabAll')}
+          ariaLabel={t('jav:top250.tab.all')}
           options={SECTION_KEYS.map((key) => ({
             value: key,
             label: t(`jav:top250.tab.${key}`),

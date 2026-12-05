@@ -419,8 +419,8 @@ export const FavoritesManager: React.FC = () => {
               className="px-4 py-2 rounded-lg border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-800 text-surface-900 dark:text-surface-100 focus:ring-2 focus:ring-primary-500"
             >
               <option value="all">{t('dashboard:favoritesHistory.favorites.statusFilterAll')}</option>
-              <option value="want">{t('dashboard:favoritesHistory.favorites.statusWant')}</option>
-              <option value="watched">{t('dashboard:favoritesHistory.favorites.statusWatched')}</option>
+              <option value="want">{t('dashboard:favoritesHistory.favorites.wantToWatch')}</option>
+              <option value="watched">{t('dashboard:favoritesHistory.favorites.watched')}</option>
             </select>
             <select
               value={sortBy}
@@ -472,7 +472,7 @@ export const FavoritesManager: React.FC = () => {
                 onClick={() => void handleBatchStatus('want')}
                 disabled={updateStatusMutation.isPending}
               >
-                {t('dashboard:favoritesHistory.favorites.statusWant')}
+                {t('dashboard:favoritesHistory.favorites.wantToWatch')}
               </Button>
               <Button
                 variant="outline"
@@ -480,7 +480,7 @@ export const FavoritesManager: React.FC = () => {
                 onClick={() => void handleBatchStatus('watched')}
                 disabled={updateStatusMutation.isPending}
               >
-                {t('dashboard:favoritesHistory.favorites.statusWatched')}
+                {t('dashboard:favoritesHistory.favorites.watched')}
               </Button>
               <Button
                 variant="danger"
