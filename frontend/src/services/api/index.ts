@@ -2,6 +2,7 @@ export { apiClient, ApiError } from './client';
 export { authApi } from './auth';
 export { searchApi, userApi } from './search';
 export { sourceApi } from './source';
+export { playPlatformApi } from './playPlatform';
 export { communityApi } from './community';
 export { adminApi, javdbSessionApi } from './admin';
 export type {

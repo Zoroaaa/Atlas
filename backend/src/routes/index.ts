@@ -6,6 +6,7 @@ export { oauthExchangeRoutes } from './oauth-exchange';
 export { userRoutes } from './user';
 export { sourceRoutes } from './sources';
 export { adminSourceRoutes } from './admin-sources';
+export { playPlatformRoutes } from './play-platforms';
 export { communityRoutes } from './community';
 export { systemRoutes } from './system';
 export { searchRoutes } from './search';

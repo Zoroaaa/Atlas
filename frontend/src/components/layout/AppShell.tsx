@@ -1,17 +1,19 @@
 /**
  * AppShell - 桌面端全局外壳（≥lg）。
- * 侧栏用「手风琴分组」承载全部导航，同一时间只展开一个分组，默认展开与当前路由匹配的分组。
+ * 侧栏用可独立展开的分组承载全部导航：默认展开当前路由所在分组，
+ * 用户可同时展开多个分组；路由切换只补开对应分组，不收起其它已展开分组。
  * 断点策略：<lg 直接返回 children，由 UnifiedNavBar + MobileTabBar 承担导航。
  * 约束：个人中心与后台分组从 workspaceNav 派生；搜索/发现使用本地配置。
  *       新增个人中心/后台菜单只改 workspaceNav，不要在本文件另存列表。
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { clsx } from 'clsx';
 import {
   BookOpen,
   BookText,
   ChevronDown,
+  ChevronRight,
   Clapperboard,
   Download,
   Film,
@@ -88,7 +90,7 @@ const DISCOVER_ITEMS = [
   { id: 'actresses', labelKey: 'home:mobileHome.discoverPage.sections.actresses', icon: <Users className="h-[16px] w-[16px]" /> },
 ] as const;
 
-/** 把当前路径归入侧栏分组，决定手风琴默认展开项。 */
+/** 把当前路径归入侧栏分组，决定默认展开哪个分组。 */
 const groupForPath = (pathname: string): GroupId => {
   if (pathname.startsWith('/discover')) return 'discover';
   if (pathname.startsWith('/dashboard') || pathname === '/me' || pathname.startsWith('/settings')) return 'mine';
@@ -143,7 +145,7 @@ const SideItem: React.FC<SideItemProps> = ({ label, icon, active, badge, collaps
   );
 };
 
-/** 全局桌面壳层：左侧手风琴侧栏 + 顶栏，children 为页面内容区。 */
+/** 全局桌面壳层：左侧可独立展开分组的侧栏 + 顶栏，children 为页面内容区。 */
 export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children }) => {
   const { t } = useTranslation(['nav', 'tabs', 'home', 'search']);
   const isDesktop = useIsDesktop();
@@ -157,7 +159,9 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
   const { communityEnabled } = useFeatureFlags();
   const { data: follows } = useFollows();
   const { data: unreadNotifications = 0 } = useUnreadCount();
-  const [openGroup, setOpenGroup] = useState<GroupId | null>(() => groupForPath(location.pathname));
+  const [openGroups, setOpenGroups] = useState<Set<GroupId>>(
+    () => new Set([groupForPath(location.pathname)])
+  );
   const [proxyConfirmOpen, setProxyConfirmOpen] = useState(false);
   const lastPathRef = useRef(location.pathname);
 
@@ -167,13 +171,30 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
 
   useEffect(() => { initializeProxy(); }, [initializeProxy]);
 
-  // 路由切到另一个大类时，自动展开对应分组（手风琴始终只开一个）
+  const expandGroup = useCallback((groupId: GroupId) => {
+    setOpenGroups((current) => {
+      if (current.has(groupId)) return current;
+      const next = new Set(current);
+      next.add(groupId);
+      return next;
+    });
+  }, []);
+
+  const toggleGroup = useCallback((groupId: GroupId) => {
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
+
+  // 路由切到另一个大类时只补开对应分组；其它已展开的分组保持原状，由用户手动收起
   useEffect(() => {
     if (lastPathRef.current === pathname) return;
     lastPathRef.current = pathname;
-    const group = groupForPath(pathname);
-    setOpenGroup((current) => (current === group ? current : group));
-  }, [pathname]);
+    expandGroup(groupForPath(pathname));
+  }, [pathname, expandGroup]);
 
   // ── 侧栏分组数据 ─────────────────────────────
   const groups: SideNavGroup[] = useMemo(() => {
@@ -341,7 +362,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
 
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={{ scrollbarWidth: 'thin' }}>
           {groups.map((group) => {
-            const open = !collapsed && openGroup === group.id;
+            const open = !collapsed && openGroups.has(group.id);
             const groupActive = group.items.some((item) => item.active);
 
             // 折叠态只保留分组图标：点击图标会先展开侧栏，再打开对应分组
@@ -351,7 +372,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
                   key={group.id}
                   type="button"
                   title={group.label}
-                  onClick={() => { toggleSidebar(); setOpenGroup(group.id); }}
+                  onClick={() => { toggleSidebar(); expandGroup(group.id); }}
                   className={clsx(
                     'mb-1 flex h-9 w-full items-center justify-center rounded-lg transition-colors',
                     groupActive
@@ -368,7 +389,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
               <div key={group.id} className="mb-1">
                 <button
                   type="button"
-                  onClick={() => setOpenGroup((current) => (current === group.id ? null : group.id))}
+                  onClick={() => toggleGroup(group.id)}
                   aria-expanded={open}
                   className={clsx(
                     'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] font-semibold transition-colors',
@@ -381,7 +402,11 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
                     {group.icon}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
-                  <ChevronDown className={clsx('h-3.5 w-3.5 flex-none text-stone-400 transition-transform', open && 'rotate-180')} />
+                  {open ? (
+                    <ChevronRight className="h-3.5 w-3.5 flex-none text-stone-400" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 flex-none text-stone-400" />
+                  )}
                 </button>
 
                 {open ? (
@@ -438,7 +463,7 @@ export const AppShell: React.FC<AppShellProps> = ({ onSearchTabChange, children 
           {currentGroup ? (
             <button
               type="button"
-              onClick={() => setOpenGroup(currentGroup.id)}
+              onClick={() => expandGroup(currentGroup.id)}
               className="hidden rounded-lg px-1.5 py-1 text-[12px] font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-800 sm:inline-flex dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
             >
               {currentGroup.label}

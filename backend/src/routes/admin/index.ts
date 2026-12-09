@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { Env } from '@/types';
 import { authMiddleware, adminMiddleware } from '@/middleware/auth';
 import { adminSourceRoutes } from '../admin-sources';
+import { adminPlayPlatformRoutes } from '../admin-play-platforms';
 import { adminUserRoutes } from './users';
 import { adminCommunityRoutes } from './community';
 import { adminLogRoutes } from './logs';
@@ -23,6 +24,7 @@ adminRoutes.use('*', adminMiddleware);
 
 // 系统源站管理：只操作系统树，父子路由共享上面的管理员鉴权
 adminRoutes.route('/search-sources', adminSourceRoutes);
+adminRoutes.route('/play-platforms', adminPlayPlatformRoutes);
 
 adminRoutes.route('/', adminUserRoutes);
 adminRoutes.route('/', adminCommunityRoutes);

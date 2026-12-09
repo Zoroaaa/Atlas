@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './source';
+export * from './playPlatform';
 export * from './search';
 export * from './community';
 export * from './common';

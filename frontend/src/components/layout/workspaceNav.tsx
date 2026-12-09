@@ -27,6 +27,7 @@ import {
   Mail,
   Megaphone,
   MessageSquarePlus,
+  Play,
   Rss,
   Server,
   Tag,
@@ -115,6 +116,7 @@ export const dashboardNavGroups: WorkspaceNavGroup[] = [
     labelKey: 'nav:dashboard.groups.resources',
     items: [
       { id: 'sources', labelKey: 'nav:dashboard.items.sources', icon: <Database className="h-[17px] w-[17px]" />, path: '/dashboard/sources' },
+      { id: 'play-platforms', labelKey: 'nav:dashboard.items.playPlatforms', icon: <Play className="h-[17px] w-[17px]" />, path: '/dashboard/play-platforms' },
     ],
   },
   {
@@ -172,6 +174,7 @@ export const adminNavGroups: WorkspaceNavGroup[] = [
     labelKey: 'nav:dashboard.groups.resources',
     items: [
       { id: 'sources', labelKey: 'nav:adminPanel.items.sources', icon: <Database className="h-[17px] w-[17px]" />, path: '/admin-panel/sources' },
+      { id: 'play-platforms', labelKey: 'nav:adminPanel.items.playPlatforms', icon: <Play className="h-[17px] w-[17px]" />, path: '/admin-panel/play-platforms' },
       { id: 'javdb-session', labelKey: 'nav:adminPanel.items.javdbSession', icon: <KeyRound className="h-[17px] w-[17px]" />, path: '/admin-panel/javdb-session' },
     ],
   },

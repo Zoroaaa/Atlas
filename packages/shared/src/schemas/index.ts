@@ -45,6 +45,10 @@ import {
   batchUpdateUserConfigsSchema,
 } from './sources';
 import {
+  createPlayPlatformSchema,
+  updatePlayPlatformSchema,
+} from './playPlatforms';
+import {
   createTagSchema,
   updateTagSchema,
   updatePostStatusSchema,
@@ -69,6 +73,7 @@ export * from './auth';
 export * from './user';
 export * from './search';
 export * from './sources';
+export * from './playPlatforms';
 export * from './community';
 export * from './system';
 export * from './admin';
@@ -125,6 +130,11 @@ export const schemas = {
     createSource: createSourceSchema,
     updateSource: updateSourceSchema,
     batchUpdateUserConfigs: batchUpdateUserConfigsSchema,
+  },
+
+  playPlatforms: {
+    create: createPlayPlatformSchema,
+    update: updatePlayPlatformSchema,
   },
 
   community: {

@@ -249,6 +249,7 @@
         "announcements": "Announcements",
         "aliases": "Alias Management",
         "sources": "Source Management",
+        "playPlatforms": "Playback Platforms",
         "posts": "Posts",
         "javdbSession": "JavDB Session"
       }
@@ -277,6 +278,7 @@
         "feedback": "My Feedback",
         "activities": "Activity Log",
         "sources": "Search Sources",
+        "playPlatforms": "Playback Platforms",
         "settings": "System Settings",
         "categories": "Categories",
         "library": "Library Search"
@@ -3491,6 +3493,35 @@
       "systemCategories": "System Categories",
       "exportFailed": "Export failed"
     },
+    "playPlatforms": {
+      "title": "Online Playback Platforms",
+      "adminTitle": "System Playback Platforms",
+      "subtitle": "Maintain your own playback platforms; system platforms are global and personal ones are only visible to you",
+      "adminSubtitle": "Maintain system playback platforms visible to all users",
+      "tabMine": "My Platforms",
+      "tabSystem": "System Platforms",
+      "system": "System",
+      "mine": "Mine",
+      "systemCount": "System platforms",
+      "myCount": "My platforms",
+      "emptyMineTitle": "No custom platforms yet",
+      "emptyMineDesc": "Add your favorite playback sites; \"Play online\" builds a search link from the code",
+      "emptySystem": "No system platforms",
+      "add": "New Platform",
+      "edit": "Edit Platform",
+      "nameLabel": "Platform name",
+      "namePlaceholder": "e.g. MissAV",
+      "urlTemplateLabel": "Playback URL template",
+      "urlTemplateHint": "Use {code} for the code, e.g. https://missav.ws/cn/search/{code}",
+      "trailingSlash": "Add trailing slash",
+      "displayOrder": "Order",
+      "orderValue": "Order {{order}}",
+      "requiredFields": "Enter the platform name and playback URL template",
+      "deleteConfirm": "Delete platform \"{{name}}\"?",
+      "systemLocked": "System platforms are maintained by admins",
+      "systemLockedShort": "System",
+      "loading": "Loading playback platforms..."
+    },
     "categories": {
       "loadFailedTitle": "Load failed",
       "loadFailedDesc": "Failed to load category data",
@@ -4472,7 +4503,7 @@
         "summary": "Atlas is an aggregated search and discovery platform that brings results from multiple sources together, with Discover pages, rankings, community, and follows.",
         "features": [
           "One search box covers five content types: JAV, anime, movies, manga, and novels. “Sources” is not a search category; it lists indexed sites.",
-          "On desktop the left sidebar switches between Search, Discover, Dashboard, Community, and Admin; accordion groups expand one at a time.",
+          "On desktop the left sidebar switches between Search, Discover, Dashboard, Community, and Admin; each group expands or collapses independently.",
           "On mobile the bottom navigation (Home, Community, Dashboard, Me) switches workspaces, and Dashboard and Community use a menu page plus content pages.",
           "Discover splits For You, Recently Hot, TOP250, Tags, and Actresses into separate pages for browsing without a specific keyword.",
           "After signing in, search history, favorites, follows, notifications, and community content sync with your account; searching and browsing work without signing in.",
@@ -4974,23 +5005,25 @@
       },
       "play-online": {
         "title": "Online playback platforms",
-        "summary": "“Play online” on the detail card lists six third-party platforms that build a search link from the code and open in a new tab.",
+        "summary": "“Play online” on the detail card builds a third-party search link from the code and opens it in a new tab; maintain the platform list under Personal Center → Resources → Playback Platforms.",
         "features": [
-          "Six platforms: JavGuru, MissAV, SupJav, NJAVTV, 123AV, and Jable.",
+          "System platforms are maintained by admins and visible to everyone; personal platforms are only visible to you.",
+          "Six system platforms are provided by default: JavGuru, MissAV, SupJav, NJAVTV, 123AV, and Jable.",
           "Links are built from the code automatically, with no keyword typing.",
-          "The entry row lists the platform names so you can spot one you already use.",
-          "Search result detail cards and the local library detail card share the same entry."
+          "The entry row lists available platform names so you can spot one you already use.",
+          "Search result detail cards and the local library detail card share the same entry.",
+          "Admins maintain system platforms under Admin Panel → Resources → Playback Platforms."
         ],
         "steps": [
           "Open any JAV detail with a code.",
           "Click “Play online”.",
           "Pick a platform from the list, and the browser opens that site in a new tab.",
-          "Repeat to switch platforms."
+          "To adjust the list, go to Personal Center → Resources → Playback Platforms and add, edit, or delete your own platforms."
         ],
         "caveats": [
           "Playback, availability, and quality are up to the third-party platform; Atlas stores and proxies no video.",
           "Some platforms block regions or require sign-in; try another if one fails.",
-          "The entry is hidden when the code is empty, to avoid invalid links."
+          "The entry is hidden when the code is empty or no platform is available, to avoid an empty list."
         ]
       },
       "community-browse-post": {
@@ -5243,7 +5276,7 @@
           "Overview: welcome text, user level, and four metrics (searches, favorites, weekly sign-ins, sources) plus recent activity.",
           "Library: follow feed, my follows, favorites, and history, with the same data as the home entries.",
           "Messages: the notification inbox and my activity, which records sign-ins, searches, favorites, and settings changes.",
-          "Resources: sources, for maintaining personal sources and enabling system sources.",
+          "Resources: sources and playback platforms, for maintaining personal sources and the platform list behind \"Play online\".",
           "Account: profile and settings, plus the admin panel entry for admins."
         ],
         "steps": [

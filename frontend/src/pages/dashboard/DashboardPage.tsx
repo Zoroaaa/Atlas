@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { OverviewManager } from './OverviewManager';
 import { SourceManager } from './SourceManager';
+import { PlayPlatformManager } from './PlayPlatformManager';
 import { FavoritesManager, HistoryManager } from './FavoritesHistoryManager';
 import { LibrarySearchManager } from './LibrarySearchManager';
 import { StatsManager } from './StatsManager';
@@ -24,6 +25,10 @@ export const DashboardPage: React.FC = () => {
   
   if (path.startsWith('/dashboard/sources')) {
     return <SourceManager />;
+  }
+
+  if (path.startsWith('/dashboard/play-platforms')) {
+    return <PlayPlatformManager />;
   }
   
   // 旧的分类管理入口已并入个人源站页；管理员系统分类在 /admin-panel/sources

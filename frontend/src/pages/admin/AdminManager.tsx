@@ -18,10 +18,11 @@ import { ActivityRankingTab } from './ActivityRankingTab';
 import { AliasTab } from './AliasTab';
 import { RankingsArchiveTab } from './RankingsArchiveTab';
 import { SourcesTab } from './SourcesTab';
+import { PlayPlatformsTab } from './PlayPlatformsTab';
 import { PostsTab } from './PostsTab';
 import { JavdbSessionTab } from './JavdbSessionTab';
 
-type TabType = 'users' | 'sessions' | 'actions' | 'email-logs' | 'analytics' | 'observability' | 'trends' | 'activity-ranking' | 'reports' | 'roles' | 'config' | 'cleanup' | 'feedback' | 'announcements' | 'data-storage' | 'rankings-archive' | 'aliases' | 'sources' | 'posts' | 'javdb-session';
+type TabType = 'users' | 'sessions' | 'actions' | 'email-logs' | 'analytics' | 'observability' | 'trends' | 'activity-ranking' | 'reports' | 'roles' | 'config' | 'cleanup' | 'feedback' | 'announcements' | 'data-storage' | 'rankings-archive' | 'aliases' | 'sources' | 'play-platforms' | 'posts' | 'javdb-session';
 
 export const AdminManager: React.FC = () => {
   const location = useLocation();
@@ -30,6 +31,7 @@ export const AdminManager: React.FC = () => {
     const p = location.pathname;
     if (p.includes('/posts')) return 'posts';
     if (p.includes('/javdb-session')) return 'javdb-session';
+    if (p.includes('/play-platforms')) return 'play-platforms';
     if (p.includes('/sources')) return 'sources';
     if (p.includes('/sessions')) return 'sessions';
     if (p.includes('/actions')) return 'actions';
@@ -73,6 +75,7 @@ export const AdminManager: React.FC = () => {
       {activeTab === 'rankings-archive' && <RankingsArchiveTab />}
       {activeTab === 'aliases' && <AliasTab />}
       {activeTab === 'sources' && <SourcesTab />}
+      {activeTab === 'play-platforms' && <PlayPlatformsTab />}
       {activeTab === 'posts' && <PostsTab />}
       {activeTab === 'javdb-session' && <JavdbSessionTab />}
     </div>

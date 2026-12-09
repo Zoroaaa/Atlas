@@ -74,6 +74,13 @@ export const VALIDATION_RULES = {
     ICON_MAX_LENGTH: 10,
   },
 
+  // 在线播放平台：个人平台数量设上限，避免自定义列表无限膨胀
+  PLAY_PLATFORM: {
+    NAME_MAX_LENGTH: 50,
+    URL_MAX_LENGTH: 500,
+    MAX_USER_COUNT: 50,
+  },
+
   USER_SOURCE_TREE: {
     MAX_MAJOR_CATEGORIES: 20,
     MAX_CATEGORIES: 100,

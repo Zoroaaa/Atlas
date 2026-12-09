@@ -18,6 +18,8 @@ export type { SourceStatus, SiteType, SearchSource, Category,
   CreateSourceRequest, UpdateSourceRequest,
   UpdateUserSourceConfigRequest, BatchUpdateUserSourceConfigRequest } from './source';
 
+export type { PlayPlatform, CreatePlayPlatformRequest, UpdatePlayPlatformRequest } from './play-platform';
+
 export type { PostStatus, PostType, LikeType,
   CommunityPost, CommunityTag, CommunityComment,
   CreatePostRequest, UpdatePostRequest, CreateCommentRequest,

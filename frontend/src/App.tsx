@@ -308,6 +308,7 @@ const App: React.FC = () => {
           <Route path="overview" element={withSuspense(<DashboardPage />)} />
           <Route path="stats" element={withSuspense(<DashboardPage />)} />
           <Route path="sources" element={withSuspense(<DashboardPage />)} />
+          <Route path="play-platforms" element={withSuspense(<DashboardPage />)} />
           <Route path="categories" element={<Navigate to="/dashboard/sources" replace />} />
           <Route path="favorites" element={withSuspense(<DashboardPage />)} />
           <Route path="history" element={withSuspense(<DashboardPage />)} />
@@ -355,6 +356,7 @@ const App: React.FC = () => {
           <Route path="rankings-archive" element={withSuspense(<AdminManager />)} />
           <Route path="aliases" element={withSuspense(<AdminManager />)} />
           <Route path="sources" element={withSuspense(<AdminManager />)} />
+          <Route path="play-platforms" element={withSuspense(<AdminManager />)} />
           <Route path="javdb-session" element={withSuspense(<AdminManager />)} />
         </Route>
         

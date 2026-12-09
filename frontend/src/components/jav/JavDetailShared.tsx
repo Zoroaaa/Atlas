@@ -3,14 +3,15 @@
  *
  * 搜索详情（JavDetailPanel）与历史/收藏详情（LibraryDetailModal）共用，避免同一套展示逻辑写两遍。
  */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronRight, ExternalLink, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Chip } from '@/components/workbench';
 import { Modal } from '@/components/ui';
 import { FollowButton } from '@/components/follow/FollowButton';
-import { JAV_PLAY_PLATFORMS, buildJavPlayUrl } from '@/config/javPlayPlatforms';
+import { useMyPlayPlatforms } from '@/hooks';
+import { buildJavPlayUrl } from '@/utils';
 
 /**
  * 导演 / 制作商 / 发行商 / 系列 / 标签共用的实体链接文字样式。
@@ -88,7 +89,15 @@ export const JavPlayOnlineEntry: React.FC<{ code?: string; className?: string }>
   const { t } = useTranslation(['jav']);
   const [open, setOpen] = useState(false);
   const playCode = code?.trim();
-  if (!playCode) return null;
+  // 平台由用户在个人中心维护；列表为空或请求失败时隐藏入口，避免弹出空弹窗
+  const { data: platformTree } = useMyPlayPlatforms(Boolean(playCode));
+  const platforms = useMemo(() => {
+    const merged = [...(platformTree?.system || []), ...(platformTree?.mine || [])];
+    return merged.sort(
+      (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name)
+    );
+  }, [platformTree]);
+  if (!playCode || platforms.length === 0) return null;
 
   return (
     <div className={className}>
@@ -106,7 +115,7 @@ export const JavPlayOnlineEntry: React.FC<{ code?: string; className?: string }>
           </span>
           <span className="block truncate text-[11px] text-surface-500 dark:text-surface-400">
             {t('jav:detail.playOnlineEntryHint', {
-              platforms: JAV_PLAY_PLATFORMS.map((platform) => platform.name).join(' / '),
+              platforms: platforms.map((platform) => platform.name).join(' / '),
             })}
           </span>
         </span>
@@ -127,7 +136,7 @@ export const JavPlayOnlineEntry: React.FC<{ code?: string; className?: string }>
             {t('jav:detail.playOnlineExternalHint')}
           </p>
           <div className="space-y-1.5">
-            {JAV_PLAY_PLATFORMS.map((platform) => {
+            {platforms.map((platform) => {
               const url = buildJavPlayUrl(platform, playCode);
               if (!url) return null;
               return (

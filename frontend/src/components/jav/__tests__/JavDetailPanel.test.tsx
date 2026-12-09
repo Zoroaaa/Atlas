@@ -5,6 +5,11 @@ vi.mock('@/components/follow/FollowButton', () => ({
   FollowButton: ({ name }: { name: string }) => <button type="button">follow-{name}</button>,
 }));
 
+// 在线播放入口会读平台列表；本用例只验证标签与演员样式，隔离数据请求
+vi.mock('@/hooks/usePlayPlatforms', () => ({
+  useMyPlayPlatforms: () => ({ data: { system: [], mine: [] } }),
+}));
+
 import { JavDetailPanel } from '../JavDetailPanel';
 import type { JavDetail } from '@/types';
 
