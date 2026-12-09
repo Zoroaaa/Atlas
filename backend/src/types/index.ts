@@ -79,11 +79,6 @@ export interface Env {
   // JavDB 网页站点基址（默认 https://javdb.com，可指向镜像域名）
   JAVDB_WEB_BASE?: string;
 
-  // GitHub Actions 调度（关注动态每 30 分钟同步；GitHub 原生 schedule 会延迟/跳过）
-  GITHUB_DISPATCH_TOKEN?: string;
-  GITHUB_REPOSITORY?: string;
-  GITHUB_DISPATCH_REF?: string;
-
   // AI 别名候选生成（旁路，默认关闭）
   ENABLE_ALIAS_AI?: string;
   ALIAS_AI_MODEL?: string;

@@ -97,8 +97,8 @@ database_id = "<返回的 database_id>"
 | `MAILTRAP_API_TOKEN` | 可选 | Mailtrap Email Sending API Token | 未配置时 Mailtrap 不参与发送队列 |
 | `MAILTRAP_API_URL` | 可选 | Mailtrap 发送端点 | 默认 `https://send.api.mailtrap.io/api/send`；Sandbox 测试时覆盖 |
 | `BREVO_API_KEY` | 可选 | Brevo Transactional Email API Key | 未配置时 Brevo 不参与发送队列 |
-| `RANKINGS_IMPORT_SECRET` | 榜单导入必需 | GitHub Actions 调 `/api/internal/rankings/import` 时的共享密钥 | 导入接口 401 |
-| `GITHUB_DISPATCH_TOKEN` | 可选 | Worker 每 30 分钟 dispatch 关注即将发售 workflow（`actions:write`） | 退回 GitHub 原生 schedule，可能延迟/跳过 |
+| `RANKINGS_IMPORT_SECRET` | 榜单导入必需 | 内部导入接口鉴权，同时作为 JavDB cookie 的加密密钥 | 导入接口 401、会话无法解密 |
+| `GITHUB_DISPATCH_TOKEN` | 已废弃 | 原用于 dispatch 即将发售 workflow，任务已迁入 Worker | 可删除 |
 | `TMDB_API_KEY` | 可选 | 影视元数据搜索 | 该来源静默跳过 |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | 可选 | Web Push 服务端密钥对（base64url 原始值） | 通知设置里不出现浏览器推送入口，站内通知与邮件不受影响 |
 | `VAPID_SUBJECT` | 可选 | VAPID 联系地址（`mailto:` / `https:`） | 回退站点地址 |
@@ -112,7 +112,6 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put RESEND_API_KEY
 npx wrangler secret put RANKINGS_IMPORT_SECRET
-npx wrangler secret put GITHUB_DISPATCH_TOKEN
 npx wrangler secret put TMDB_API_KEY
 npx wrangler secret put VAPID_PUBLIC_KEY
 npx wrangler secret put VAPID_PRIVATE_KEY

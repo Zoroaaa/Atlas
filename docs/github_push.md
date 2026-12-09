@@ -342,10 +342,9 @@ git branch -d feature/amazing-feature
 |-----------|------|
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API Token（后端部署） |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 账户 ID（后端部署） |
-| `ATLAS_RANKING_IMPORT_URL` | 榜单导入接口完整地址（`${BACKEND_URL}/api/internal/rankings/import`） |
-| `RANKINGS_IMPORT_SECRET` | 榜单导入共享密钥，与 Worker Secret 保持一致 |
-| `JAVDB_USERNAME` | JavDB 账号用户名（榜单抓取登录用） |
-| `JAVDB_PASSWORD` | JavDB 账号密码（榜单抓取登录用） |
+| `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` | Android APK 签名（`android-build.yml`） |
+
+榜单抓取与关注同步已在 Worker 内执行，不再需要 `ATLAS_RANKING_IMPORT_URL`、`RANKINGS_IMPORT_SECRET`、`JAVDB_USERNAME`、`JAVDB_PASSWORD` 这四个仓库 Secret；JavDB 登录态改由管理后台「JavDB 会话」托管。
 
 ### 创建API Token
 
