@@ -48,7 +48,6 @@ function buildUserScopedCacheKey(request) {
   const sep = request.url.includes('?') ? '&' : '?';
   return new Request(`${request.url}${sep}_sw_u=${hashToken(auth)}`);
 }
-};
 
 function getApiCacheConfig(url) {
   const pathname = new URL(url).pathname;
@@ -67,9 +66,7 @@ async function cacheFirst(request, cacheName) {
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
-    if (networkResponse.ok && cacheKey) {
-      cache.put(cacheKey, networkResponse.clone());
-    }
+      cache.put(request, networkResponse.clone());
     }
     return networkResponse;
   } catch (error) {
@@ -91,9 +88,7 @@ async function assetCacheFirst(request, cacheName) {
   try {
     const networkResponse = await fetch(request);
     if (networkResponse.ok && isValidAsset(networkResponse)) {
-    if (networkResponse.ok && cacheKey) {
-      cache.put(cacheKey, networkResponse.clone());
-    }
+      cache.put(request, networkResponse.clone());
     }
     // 即使不是有效资产也原样返回（浏览器会按 200 处理，
     // 但至少不会在下次从缓存中再次返回错误的 HTML）
@@ -115,14 +110,11 @@ function isValidAsset(response) {
 async function networkFirst(request, cacheName, userScoped = false) {
   const cache = await caches.open(cacheName);
   const cacheKey = userScoped ? buildUserScopedCacheKey(request) : request;
-  const cache = await caches.open(cacheName);
   
   try {
     const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
     if (networkResponse.ok && cacheKey) {
       cache.put(cacheKey, networkResponse.clone());
-    }
     }
     return networkResponse;
   } catch (error) {
@@ -143,9 +135,7 @@ async function staleWhileRevalidate(request, cacheName) {
   
   const fetchPromise = fetch(request).then(networkResponse => {
     if (networkResponse.ok) {
-    if (networkResponse.ok && cacheKey) {
-      cache.put(cacheKey, networkResponse.clone());
-    }
+      cache.put(request, networkResponse.clone());
     }
     return networkResponse;
   }).catch(() => null);

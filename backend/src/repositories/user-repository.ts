@@ -38,6 +38,18 @@ export async function findUserWithRoleById(db: D1Database, id: string): Promise<
   return db.prepare(`${USER_WITH_ROLE_SELECT} WHERE u.id = ?`).bind(id).first<UserWithRole>();
 }
 
+/** 列出启用状态的管理员邮箱，用于运维告警 */
+export async function listAdminEmails(db: D1Database): Promise<string[]> {
+  const rows = await db
+    .prepare(
+      `SELECT u.email FROM users u
+       JOIN roles r ON u.role_id = r.id
+       WHERE u.is_active = 1 AND r.name IN ('admin', 'super_admin') AND u.email IS NOT NULL`
+    )
+    .all<{ email: string }>();
+  return (rows.results ?? []).map((row) => row.email).filter(Boolean);
+}
+
 // ── OAuth 账号 ──────────────────────────────────────────────────────
 
 export type OAuthProvider = 'github' | 'google';

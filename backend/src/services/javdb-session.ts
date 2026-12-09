@@ -125,6 +125,23 @@ export async function clearJavdbSession(db: D1Database): Promise<void> {
   await db.prepare('DELETE FROM javdb_session WHERE id = ?').bind(SESSION_ID).run();
 }
 
+/** 过期提醒所需的会话状态：只读过期时间与上次提醒时间，不解密 cookie */
+export async function getJavdbSessionNoticeState(
+  db: D1Database
+): Promise<{ expiresAt: number | null; noticeSentAt: number | null } | null> {
+  const row = await db
+    .prepare('SELECT expires_at, notice_sent_at FROM javdb_session WHERE id = ?')
+    .bind(SESSION_ID)
+    .first<{ expires_at: number | null; notice_sent_at: number | null }>();
+  if (!row) return null;
+  return { expiresAt: row.expires_at, noticeSentAt: row.notice_sent_at };
+}
+
+/** 记录本次提醒时间，用于 8 小时重复提醒去重 */
+export async function markJavdbSessionNotice(db: D1Database, at: number): Promise<void> {
+  await db.prepare('UPDATE javdb_session SET notice_sent_at = ? WHERE id = ?').bind(at, SESSION_ID).run();
+}
+
 /** 生成一次性上传令牌，返回明文令牌（只在此处出现一次） */
 export async function createJavdbUploadToken(
   db: D1Database

@@ -37,6 +37,7 @@ import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
 import { runJavdbRankingCron } from '@/services/javdb-ranking-sync';
 import { runJavdbUpcomingCron } from '@/services/javdb-upcoming-sync';
+import { runJavdbSessionNotice } from '@/services/javdb-session-notice';
 import { dispatchReleaseReminders } from '@/services/release-reminder';
 import { handleProxyRequest } from '@/services/proxy';
 
@@ -296,6 +297,12 @@ export default {
     // 每小时第 5 分钟：清理过期会话与验证码、数据保留、榜单补全、词典同步；
     // 03:05 UTC 额外回收孤儿封面。各任务独立持锁，单个任务慢不会阻塞其余任务。
     if (event.cron === '5 * * * *') {
+      // JavDB 登录 cookie 过期提醒：每小时检查一次，实际发送由 2 天窗口 + 8 小时去重控制
+      ctx.waitUntil(
+        withCronLock(env.DB, 'javdb.session.notice', HOURLY_LOCK_TTL_MS, () =>
+          runJavdbSessionNotice(env)
+        ).catch((err) => console.error('[javdb-notice] cron failed:', err))
+      );
       // 封面回填「小时通道」：跟榜单补全等小时任务一起，在每小时 :05 跑一批，日常兜底。
       // 独立开关 cover_backfill_hourly_enabled；与分钟通道共用 cron 锁，
       // 批量导入期间分钟通道占着锁，这一轮会直接跳过。
