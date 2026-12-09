@@ -67,6 +67,87 @@ export async function fetchJavdbHtml(env: Env, path: string, cookie = ''): Promi
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
+export type JavdbLoginState = 'ok' | 'not-logged-in' | 'blocked' | 'error';
+
+export interface JavdbLoginCheck {
+  state: JavdbLoginState;
+  /** JavDB 在校验请求中重发的 _jdb_session；未重发时为 null */
+  refreshedCookie: string | null;
+  /** 重发会话的过期时间（毫秒）；Cookie 请求头本身不携带过期时间，只能从这里取 */
+  expiresAt: number | null;
+}
+
+/**
+ * 从响应头读取 JavDB 重发的 _jdb_session 及其过期时间。
+ *
+ * 登录态下 JavDB 每次响应都会带上新的 _jdb_session（实测有效期 15 天），
+ * 用它入库可以保证记录的有效期与实际 cookie 一致，而不是沿用粘贴时那份旧值的剩余寿命。
+ */
+function readRefreshedSession(headers: Headers): { value: string; expiresAt: number | null } | null {
+  const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const list = typeof getSetCookie === 'function' ? getSetCookie.call(headers) : [];
+
+  for (const raw of list) {
+    const [pair, ...attrs] = raw.split(';');
+    const trimmed = pair.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0 || trimmed.slice(0, eq) !== '_jdb_session') continue;
+
+    // Set-Cookie 的值可能带引号，入库前去掉
+    const value = trimmed.slice(eq + 1).replace(/^"(.*)"$/, '$1');
+    let expiresAt: number | null = null;
+    for (const attr of attrs) {
+      const item = attr.trim();
+      // 同时存在时浏览器以 Max-Age 为准
+      const maxAge = /^max-age=(\d+)$/i.exec(item);
+      if (maxAge) {
+        expiresAt = Date.now() + Number(maxAge[1]) * 1000;
+        break;
+      }
+      const expires = /^expires=(.+)$/i.exec(item);
+      if (expires) {
+        const ts = Date.parse(expires[1]);
+        if (!Number.isNaN(ts)) expiresAt = ts;
+      }
+    }
+    return { value, expiresAt };
+  }
+  return null;
+}
+
+/**
+ * 校验 cookie 是否处于登录态：TOP250 需要登录，匿名访问会返回登入页（0 条目）。
+ *
+ * 用于保存 Cookie 前的校验：无效值一旦入库，无码榜与 TOP250 只会表现为静默跳过，
+ * 很难定位到是粘贴内容的问题。
+ */
+export async function checkJavdbLogin(env: Env, cookie: string): Promise<JavdbLoginCheck> {
+  const base = (env.JAVDB_WEB_BASE || 'https://javdb.com').replace(/\/$/, '');
+  try {
+    const response = await fetch(`${base}/rankings/top`, {
+      headers: { ...WEB_HEADERS, cookie: `over18=1; ${cookie}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 403 || response.status === 429) {
+      return { state: 'blocked', refreshedCookie: null, expiresAt: null };
+    }
+    if (!response.ok) return { state: 'error', refreshedCookie: null, expiresAt: null };
+
+    const html = await response.text();
+    if (!/<div class="item">/.test(html)) {
+      return { state: 'not-logged-in', refreshedCookie: null, expiresAt: null };
+    }
+    const refreshed = readRefreshedSession(response.headers);
+    return {
+      state: 'ok',
+      refreshedCookie: refreshed ? `_jdb_session=${refreshed.value}` : null,
+      expiresAt: refreshed?.expiresAt ?? null,
+    };
+  } catch {
+    return { state: 'error', refreshedCookie: null, expiresAt: null };
+  }
+}
+
 export interface ParsedMovie {
   id: string;
   code: string;

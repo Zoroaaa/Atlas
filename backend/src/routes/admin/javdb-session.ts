@@ -16,6 +16,7 @@ import {
 import { withCronLock } from '@/services/cron-lock';
 import { runRankingJob, runTop250Job } from '@/services/javdb-ranking-sync';
 import { runJavdbUpcomingCron } from '@/services/javdb-upcoming-sync';
+import { checkJavdbLogin } from '@/services/javdb-web';
 import {
   getJavdbSyncLog,
   listJavdbSyncLogs,
@@ -203,6 +204,22 @@ const saveCookieSchema = z.object({
   expiresAt: z.number().int().positive().nullable().optional(),
 });
 
+/** 浏览器 Cookie 头是 name=value 结构；只粘贴了值（URL 编码的会话串）时补上 cookie 名 */
+function normalizeCookieHeader(input: string): string {
+  const raw = input.replace(/^\s*cookie:\s*/i, '').trim();
+  if (/(^|;\s*)[A-Za-z0-9_-]+=/.test(raw)) return raw;
+  return `_jdb_session=${raw}`;
+}
+
+/** 用 JavDB 重发的会话值替换粘贴串中的 _jdb_session，保留其余 cookie */
+function mergeRefreshedSession(cookieHeader: string, refreshed: string): string {
+  const pairs = cookieHeader.split(';').map((item) => item.trim()).filter(Boolean);
+  const index = pairs.findIndex((item) => item.startsWith('_jdb_session='));
+  if (index >= 0) pairs[index] = refreshed;
+  else pairs.push(refreshed);
+  return pairs.join('; ');
+}
+
 /** 保存登录 cookie：从浏览器复制整段 Cookie 请求头即可，无需本机跑脚本 */
 adminJavdbSessionRoutes.post('/cookie', async (c) => {
   const secret = c.env.RANKINGS_IMPORT_SECRET;
@@ -212,11 +229,27 @@ adminJavdbSessionRoutes.post('/cookie', async (c) => {
   const parsed = saveCookieSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json(error('INVALID_BODY', 'Cookie 内容不合法'), 400);
 
-  // 兼容整段请求头：去掉可能带上的 "Cookie:" 前缀与首尾空白
-  const cookie = parsed.data.cookie.replace(/^\s*cookie:\s*/i, '').trim();
+  // 兼容整段请求头与只粘值两种方式：只粘值时服务端会收到一条无名 cookie，等同未登录
+  const cookie = normalizeCookieHeader(parsed.data.cookie);
+  const login = await checkJavdbLogin(c.env, cookie);
+  if (login.state === 'not-logged-in') {
+    return c.json(
+      error('INVALID_COOKIE', 'Cookie 未处于登录状态：请确认已在 javdb.com 登录后复制完整 Cookie'),
+      400
+    );
+  }
+  if (login.state !== 'ok') {
+    return c.json(error('PROBE_FAILED', '暂时无法连接 javdb.com 验证 Cookie，请稍后重试'), 502);
+  }
+
+  // 登录态下 JavDB 会重发带新鲜有效期的会话，优先用这份值与过期时间入库；
+  // 粘贴的 Cookie 请求头本身不含过期时间，这是唯一能自动拿到准确日期的来源
+  const storedCookie = login.refreshedCookie
+    ? mergeRefreshedSession(cookie, login.refreshedCookie)
+    : cookie;
   await saveJavdbSession(c.env.DB, secret, {
-    cookie,
-    expiresAt: parsed.data.expiresAt ?? null,
+    cookie: storedCookie,
+    expiresAt: login.expiresAt ?? parsed.data.expiresAt ?? null,
   });
-  return c.json(success({ updatedAt: Date.now() }));
+  return c.json(success({ updatedAt: Date.now(), expiresAt: login.expiresAt ?? parsed.data.expiresAt ?? null }));
 });

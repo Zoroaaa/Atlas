@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, RefreshCw, Trash2, Copy, CheckCircle2, AlertTriangle, Play, X } from 'lucide-react';
 import {
   javdbSessionApi,
+  ApiError,
   type JavdbSessionStatus,
   type JavdbProbeResult,
   type JavdbSyncJob,
@@ -141,8 +142,13 @@ export const JavdbSessionTab: React.FC = () => {
       setCookieInput('');
       toast.success(t('admin:javdbSession.cookieSaved'));
       await load();
-    } catch {
-      toast.error(t('admin:javdbSession.cookieSaveFailed'));
+    } catch (err) {
+      // Cookie 未登录时后端返回 INVALID_COOKIE，需要给出与“保存失败”不同的提示
+      toast.error(
+        err instanceof ApiError && err.code === 'INVALID_COOKIE'
+          ? t('admin:javdbSession.cookieInvalid')
+          : t('admin:javdbSession.cookieSaveFailed')
+      );
     } finally {
       setSavingCookie(false);
     }
