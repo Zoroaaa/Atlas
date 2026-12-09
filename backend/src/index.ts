@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { Env } from '@/types';
-import { authRoutes, githubOAuthRoutes, googleOAuthRoutes, oauthExchangeRoutes, userRoutes, sourceRoutes, communityRoutes, systemRoutes, searchRoutes, adminRoutes, configRoutes, javRoutes, libraryRoutes, dataStorageRoutes, r2AdminRoutes, recommendRoutes, rankingsRoutes, notificationRoutes, followRoutes, followsInternalRoutes, emailUnsubscribeRoutes, proxyRoutes } from '@/routes';
+import { authRoutes, githubOAuthRoutes, googleOAuthRoutes, oauthExchangeRoutes, userRoutes, sourceRoutes, communityRoutes, systemRoutes, searchRoutes, adminRoutes, configRoutes, javRoutes, libraryRoutes, dataStorageRoutes, r2AdminRoutes, recommendRoutes, rankingsRoutes, javdbSessionInternalRoutes, notificationRoutes, followRoutes, followsInternalRoutes, emailUnsubscribeRoutes, proxyRoutes } from '@/routes';
 import { feedbackRoutes } from '@/routes/feedback';
 import { announcementRoutes } from '@/routes/announcement';
 import { CONFIG } from '@/constants';
@@ -35,7 +35,8 @@ import { runPeriodicAnalyze } from '@/services/db-maintenance';
 import { runContentSubscriptionCheck } from '@/services/content-subscription-service';
 import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
-import { dispatchFollowUpcomingSync } from '@/services/follow-upcoming-dispatch';
+import { runJavdbRankingCron } from '@/services/javdb-ranking-sync';
+import { runJavdbUpcomingCron } from '@/services/javdb-upcoming-sync';
 import { dispatchReleaseReminders } from '@/services/release-reminder';
 import { handleProxyRequest } from '@/services/proxy';
 
@@ -121,6 +122,7 @@ app.route('/api/follows', followRoutes);
 app.route('/api/email', emailUnsubscribeRoutes);
 app.route('/api/internal/rankings', rankingsRoutes);
 app.route('/api/internal/follows', followsInternalRoutes);
+app.route('/api/internal/javdb', javdbSessionInternalRoutes);
 app.route('/api/admin/data-storage', dataStorageRoutes);
 app.route('/api/admin/r2', r2AdminRoutes);
 app.route('/api/feedback', feedbackRoutes);
@@ -232,18 +234,20 @@ export default {
             console.error('[release-reminder] cron failed:', err);
           }
 
-          // GitHub 原生 schedule 会延迟/跳过：由 Worker 主动 dispatch 同一 workflow。
-          // 未配置 GITHUB_DISPATCH_TOKEN 时静默跳过，不影响其他任务。
+          // 即将发售同步改在 Worker 内完成：GitHub 运行器出口被 Cloudflare 拦截，
+          // 原先 dispatch workflow 的做法只会一直卡在 403 退避。
           try {
-            const dispatched = await withCronLock(
-              env.DB,
-              'follow.upcoming.dispatch',
-              HALF_HOUR_LOCK_TTL_MS,
-              () => dispatchFollowUpcomingSync(env)
-            );
-            if (dispatched === 'dispatched') console.log('[follow-upcoming-dispatch] workflow dispatched');
+            await runJavdbUpcomingCron(env);
           } catch (err) {
-            console.error('[follow-upcoming-dispatch] cron failed:', err);
+            console.error('[follow-upcoming] cron failed:', err);
+          }
+
+          // JavDB 榜单在 Worker 内抓取：GitHub 运行器机房 IP 会被 Cloudflare 拦截，
+          // Worker 出口实测可直连；内部按东八区时刻分派，非目标时刻直接返回。
+          try {
+            await runJavdbRankingCron(env);
+          } catch (err) {
+            console.error('[javdb-ranking] cron failed:', err);
           }
         })()
       );

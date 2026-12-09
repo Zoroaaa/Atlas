@@ -355,6 +355,7 @@ const App: React.FC = () => {
           <Route path="rankings-archive" element={withSuspense(<AdminManager />)} />
           <Route path="aliases" element={withSuspense(<AdminManager />)} />
           <Route path="sources" element={withSuspense(<AdminManager />)} />
+          <Route path="javdb-session" element={withSuspense(<AdminManager />)} />
         </Route>
         
         <Route path="/admin" element={<GuardRoute requiredRole='admin'><DashboardLayout /></GuardRoute>}>

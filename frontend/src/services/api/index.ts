@@ -3,7 +3,15 @@ export { authApi } from './auth';
 export { searchApi, userApi } from './search';
 export { sourceApi } from './source';
 export { communityApi } from './community';
-export { adminApi } from './admin';
+export { adminApi, javdbSessionApi } from './admin';
+export type {
+  JavdbSessionStatus,
+  JavdbProbeResult,
+  JavdbSyncJob,
+  JavdbSyncLogRow,
+  JavdbSyncLogDetail,
+  JavdbSyncLogPage,
+} from './admin';
 export type { EmailLogRow, EmailQueueRow } from './admin';
 export { dataStorageApi, r2AdminApi } from './admin';
 export { systemApi, analyticsApi, configApi } from './system';

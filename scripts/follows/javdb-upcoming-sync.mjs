@@ -3,31 +3,25 @@
  *
  * 流程：
  *   1. 从 Atlas 内部接口取本轮需要刷新的关注对象（按最后尝试时间轮转）；
- *   2. 登录 JavDB App API，按名称解析实体 ID（结果会回传缓存）；
- *   3. 拉取该实体的作品列表，只保留发售日为今天及以后的条目；
+ *   2. 抓 javdb.com 搜索结果页，按名称解析实体（结果会回传缓存）；
+ *   3. 抓实体页作品列表，只保留发售日为今天及以后的条目；
  *   4. 回传快照，由 Worker 写入 follow_upcoming。
  *
+ * 抓取方式：官方 App API 已改为原生签名协议（X-JD-*），旧签名客户端登录一律
+ * UpgradeRequired，因此改抓允许匿名访问的网页搜索与实体页。
+ *
  * 限流：单轮最多 20 个对象，按 5 个一批执行，批间等待 10 秒；
- * 批内串行请求，每次至少间隔 3 秒并带随机抖动；失败指数退避，避免触发封禁。
+ * 批内串行请求，每次至少间隔 4 秒并带随机抖动；403 由公共模块长退避重试。
  *
  * 环境变量：
  *   ATLAS_RANKING_IMPORT_URL  已有榜单导入地址，用于推导站点 origin
  *   RANKINGS_IMPORT_SECRET    已有内部同步密钥
- *   JAVDB_USERNAME / JAVDB_PASSWORD
- *   可选：JAVDB_API_HOSTS（逗号分隔）、UPCOMING_TARGET_LIMIT
+ *   可选：JAVDB_WEB_BASE（默认 https://javdb.com）、UPCOMING_TARGET_LIMIT
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { entityPath, fetchHtml, parseEntitySearch, parseMovieItems, searchPath } from '../lib/javdb-web.mjs';
 
-const SIGN_PREFIX = '71cf27bb3c0bcdf207b64abecddc970098c7421ee7203b9cdae54478478a199e7d5a6e1a57691123c1a931c057842fb73ba3b3c83bcd69c17ccf174081e3d8aa';
-const SIGN_SUFFIX = 'lpw6vgqzsp';
-const APP_VERSION = '1.9.35';
-const APP_VERSION_NUMBER = '10935';
-const DEFAULT_HOSTS = ['https://jdforrepam.com', 'https://apidd.czssdgz.com', 'https://apidd.spthgb.com'];
-
-const REQUEST_INTERVAL_MS = 3000;
-const REQUEST_TIMEOUT_MS = 30_000;
-const MAX_RETRIES = 2;
+const REQUEST_INTERVAL_MS = 4_000;
 const GROUP_SIZE = 5;
 const GROUP_DELAY_MS = 10_000;
 
@@ -41,31 +35,16 @@ const API_ORIGIN = (() => {
   }
 })();
 const INTERNAL_SECRET = process.env.RANKINGS_IMPORT_SECRET || '';
-const USERNAME = process.env.JAVDB_USERNAME || '';
-const PASSWORD = process.env.JAVDB_PASSWORD || '';
-const HOSTS = (process.env.JAVDB_API_HOSTS || DEFAULT_HOSTS.join(','))
-  .split(',')
-  .map((host) => host.trim().replace(/\/$/, ''))
-  .filter(Boolean);
 const TARGET_LIMIT = Math.min(20, Math.max(1, parseInt(process.env.UPCOMING_TARGET_LIMIT || '20', 10) || 20));
 
-const DEVICE_UUID = crypto.randomUUID();
-let hostIndex = 0;
-let token = '';
-let lastRequestAt = 0;
-
 const TYPE_MAP = {
-  actress: { searchType: 'actor', listKey: 'actors', letter: 'a', detail: 'actors' },
-  director: { searchType: 'director', listKey: 'directors', letter: 'd', detail: 'directors' },
-  studio: { searchType: 'maker', listKey: 'makers', letter: 'm', detail: 'makers' },
-  series: { searchType: 'series', listKey: 'series', letter: 's', detail: 'series' },
+  actress: 'actor',
+  director: 'director',
+  studio: 'maker',
+  series: 'series',
 };
 
-/** 实体详情缓存：同一次运行内同一候选不重复请求 */
-const detailCache = new Map();
-/** 单轮详情请求上限：防止一次运行对 JavDB 产生突发请求 */
-const DETAIL_REQUEST_LIMIT = 40;
-let detailRequestsLeft = DETAIL_REQUEST_LIMIT;
+let lastRequestAt = 0;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +54,13 @@ function shanghaiDate(offsetDays = 0) {
   return new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86_400_000)
     .toISOString()
     .slice(0, 10);
+}
+
+/** 串行限速：所有网页请求共享同一间隔，避免瞬时并发触发风控 */
+async function pace() {
+  const wait = lastRequestAt + REQUEST_INTERVAL_MS + Math.random() * 500 - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastRequestAt = Date.now();
 }
 
 function normalizeName(value) {
@@ -125,15 +111,32 @@ function nameSimilarity(a, b) {
   return (2 * shared) / (ga.size + gb.size);
 }
 
-/** 收集搜索结果的候选名称（JavDB 不同接口/语言返回 name、name_zht、aliases） */
+function splitNameList(value) {
+  if (typeof value === 'string') {
+    return value.split(/[,，、;；|]+/).map((part) => part.trim()).filter(Boolean);
+  }
+  if (Array.isArray(value)) return value.filter((part) => typeof part === 'string');
+  return [];
+}
+
+/** 搜索结果候选的主名称与别名集合（网页搜索的 title 已包含别名） */
+function itemNameSets(item) {
+  const primary = new Set();
+  const aliases = new Set();
+  for (const variant of nameVariants(item?.name)) primary.add(variant);
+  for (const raw of [item?.other_name, item?.alias, item?.aliases]) {
+    for (const part of splitNameList(raw)) {
+      for (const variant of nameVariants(part)) aliases.add(variant);
+    }
+  }
+  return { primary, aliases };
+}
+
 function candidateNames(item) {
   const names = [];
-  for (const key of ['name', 'name_zht', 'alias', 'aliases', 'other_name']) {
-    const value = item?.[key];
-    if (typeof value === 'string') names.push(value);
-    else if (Array.isArray(value)) {
-      for (const entry of value) if (typeof entry === 'string') names.push(entry);
-    }
+  if (typeof item?.name === 'string') names.push(item.name);
+  for (const raw of [item?.other_name, item?.alias, item?.aliases]) {
+    names.push(...splitNameList(raw));
   }
   return names.filter(Boolean);
 }
@@ -147,23 +150,9 @@ function describeCandidates(items, max = 3) {
 }
 
 /**
- * 只用搜索结果里的主名称做匹配：精确优先，其次近似且明显领先。
- * 无法判断时返回 null，交给详情接口的别名比对，绝不按相关度猜人。
+ * 只用搜索结果里的名称做匹配：精确优先，其次近似且明显领先。
+ * 搜索结果 title 已带别名，因此不再额外请求详情页比对。
  */
-function itemNameSets(item) {
-  const primary = new Set();
-  const aliases = new Set();
-  for (const raw of [item?.name, item?.name_zht]) {
-    for (const variant of nameVariants(raw)) primary.add(variant);
-  }
-  for (const raw of [item?.other_name, item?.alias, item?.aliases]) {
-    for (const part of splitNameList(raw)) {
-      for (const variant of nameVariants(part)) aliases.add(variant);
-    }
-  }
-  return { primary, aliases };
-}
-
 function pickEntity(items, targetName) {
   const valid = items.filter((item) => item?.id);
   if (valid.length === 0) return null;
@@ -198,111 +187,6 @@ function pickEntity(items, targetName) {
   return null;
 }
 
-function splitNameList(value) {
-  if (typeof value === 'string') {
-    return value.split(/[,，、;；|]+/).map((part) => part.trim()).filter(Boolean);
-  }
-  if (Array.isArray(value)) return value.filter((part) => typeof part === 'string');
-  return [];
-}
-
-/** 详情里的主名称与别名（other_name 是逗号分隔串） */
-function detailNameSets(detail) {
-  const primary = new Set();
-  const aliases = new Set();
-  for (const raw of [detail?.name, detail?.name_zht]) {
-    for (const variant of nameVariants(raw)) primary.add(variant);
-  }
-  for (const raw of [detail?.other_name, detail?.alias, detail?.aliases]) {
-    for (const part of splitNameList(raw)) {
-      for (const variant of nameVariants(part)) aliases.add(variant);
-    }
-  }
-  return { primary, aliases };
-}
-
-/** 只保留汉字，用于候选预筛，避免假名/拉丁字母造成大量无关候选 */
-function cjkChars(value) {
-  return new Set(String(value || '').match(/[\u3400-\u9FFF]/g) || []);
-}
-
-async function fetchEntityDetail(mapping, id) {
-  const cacheKey = `${mapping.detail}:${id}`;
-  if (detailCache.has(cacheKey)) return detailCache.get(cacheKey);
-  const payload = await authorized(`/api/v1/${mapping.detail}/${id}`);
-  const detail = payload?.actor || payload?.director || payload?.maker || payload?.series || payload;
-  const value = detail && typeof detail === 'object' ? detail : {};
-  detailCache.set(cacheKey, value);
-  return value;
-}
-
-/**
- * 用实体详情里的 name / name_zht / other_name 做别名比对。
- * 主名称精确命中优先于别名精确命中（JavDB 存在「同名演员 + 被合并的别名」两条记录）；
- * 别名精确命中可解决「日文名 → 中文名」「旧艺名 → 新艺名」这类搜索主名称对不上的情况。
- */
-async function matchEntityDetails(mapping, items, targetName, maxCandidates = 8) {
-  const wanted = nameVariants(targetName);
-  const targetCjk = cjkChars(targetName);
-  const pool = items.length > 6
-    ? items.filter((item) => {
-        const itemCjk = cjkChars(candidateNames(item).join(''));
-        for (const char of itemCjk) if (targetCjk.has(char)) return true;
-        return false;
-      })
-    : items;
-  const limit = Math.min(pool.length, maxCandidates);
-  let best = null;
-
-  for (let i = 0; i < limit; i++) {
-    const item = pool[i];
-    if (!item?.id) continue;
-    if (!detailCache.has(`${mapping.detail}:${item.id}`)) {
-      if (detailRequestsLeft <= 0) {
-        console.warn('detail request budget exhausted, stop resolving by alias');
-        break;
-      }
-      detailRequestsLeft--;
-    }
-    let detail;
-    try {
-      detail = await fetchEntityDetail(mapping, item.id);
-    } catch (err) {
-      console.warn(`detail ${item.id} failed: ${err?.message || err}`);
-      continue;
-    }
-    const { primary, aliases } = detailNameSets(detail);
-    let score = 0;
-    let kind = '';
-    for (const want of wanted) {
-      for (const candidate of primary) {
-        const value = nameSimilarity(want, candidate);
-        if (value > score) { score = value; kind = 'primary'; }
-      }
-      for (const candidate of aliases) {
-        const value = nameSimilarity(want, candidate) * 0.97;
-        if (value > score) { score = value; kind = 'alias'; }
-      }
-    }
-
-    if (kind === 'primary' && score >= 0.999) {
-      return { item, detail, method: 'detail-exact' };
-    }
-    if (score >= 0.9 && (!best || score > best.score)) {
-      best = {
-        item,
-        detail,
-        score,
-        method: kind === 'alias' ? 'detail-alias' : 'detail-fuzzy',
-      };
-    }
-  }
-
-  if (!best) return null;
-  const { score, ...rest } = best;
-  return rest;
-}
-
 /**
  * 搜索词候选：原始名 → 去括号名 → 截断名。
  * JavDB 对超长系列名经常搜不到（如 40+ 字的日文标题），
@@ -326,125 +210,16 @@ function queryVariants(value) {
   });
 }
 
-function sign(ts = Math.floor(Date.now() / 1000)) {
-  const digest = crypto.createHash('md5').update(`${ts}${SIGN_PREFIX}`).digest('hex');
-  return `${ts}.${SIGN_SUFFIX}.${digest}`;
-}
-
-const publicParams = {
-  app_channel: 'official',
-  app_version: APP_VERSION,
-  app_version_number: APP_VERSION_NUMBER,
-  platform: 'android',
-  system_version: '13',
-  device_model: 'Pixel 6',
-  device_name: 'Pixel',
-  device_uuid: DEVICE_UUID,
-};
-
-function baseHeaders() {
-  return {
-    accept: 'application/json',
-    'accept-language': 'zh',
-    'user-agent': 'Dart/3.4 (dart:io)',
-    jdsignature: sign(),
-  };
-}
-
-/** 串行限速：所有 JavDB 请求共享同一间隔，避免瞬时并发 */
-async function pace() {
-  const wait = lastRequestAt + REQUEST_INTERVAL_MS + Math.random() * 500 - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastRequestAt = Date.now();
-}
-
-async function readJson(response) {
-  const text = await response.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`HTTP ${response.status}: invalid JSON response`);
-  }
-}
-
-async function javdbRequest(path, { method = 'GET', params, form, auth = true } = {}, attempt = 0) {
-  const host = HOSTS[hostIndex % HOSTS.length];
-  const url = new URL(`${host}${path}`);
-  for (const [key, value] of Object.entries(params || {})) {
-    url.searchParams.set(key, String(value));
-  }
-
+async function searchEntities(kind, keyword) {
   await pace();
-  const headers = baseHeaders();
-  if (auth && token) headers.authorization = `Bearer ${token}`;
-  if (form) headers['content-type'] = 'application/x-www-form-urlencoded';
-
-  try {
-    const response = await fetch(url, {
-      method,
-      headers,
-      body: form ? new URLSearchParams(form) : undefined,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (response.status === 429 || response.status >= 500) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    return await readJson(response);
-  } catch (err) {
-    if (attempt < MAX_RETRIES) {
-      const backoff = 15_000 * (attempt + 1) + Math.random() * 3_000;
-      console.warn(`${path} failed (${err.message}), retry in ${Math.round(backoff / 1000)}s`);
-      await sleep(backoff);
-      hostIndex += 1;
-      return javdbRequest(path, { method, params, form, auth }, attempt + 1);
-    }
-    throw err;
-  }
-}
-
-async function login() {
-  const payload = await javdbRequest('/api/v1/sessions', {
-    method: 'POST',
-    auth: false,
-    form: { ...publicParams, username: USERNAME, password: PASSWORD },
-  });
-  if (!payload.success) {
-    throw new Error(`${payload.action || 'LOGIN_FAILED'}: ${payload.message || 'login failed'}`);
-  }
-  const value = payload.data?.token || payload.data?.access_token || '';
-  if (!value) throw new Error('LOGIN_FAILED: response had no token');
-  token = value;
-}
-
-function isAuthError(payload) {
-  return payload && payload.success === 0 && /JWTVerificationError|Auth|登錄|登录/i.test(String(payload.action || ''));
-}
-
-/** 带一次重新登录的 API 调用 */
-async function authorized(path, options) {
-  if (!token) await login();
-  let payload = await javdbRequest(path, options);
-  if (isAuthError(payload)) {
-    await login();
-    payload = await javdbRequest(path, options);
-  }
-  if (!payload?.success) {
-    throw new Error(`${payload?.action || 'API_ERROR'}: ${payload?.message || 'request failed'}`);
-  }
-  return payload.data || {};
-}
-
-async function searchEntities(target, mapping, keyword) {
-  const data = await authorized('/api/v2/search', {
-    params: { q: keyword, type: mapping.searchType, page: 1 },
-  });
-  return Array.isArray(data[mapping.listKey]) ? data[mapping.listKey] : [];
+  const html = await fetchHtml(searchPath(keyword, kind));
+  return parseEntitySearch(html, kind);
 }
 
 /** 解析关注对象在 JavDB 的实体 ID；返回命中的名称与匹配方式用于日志核对 */
 async function resolveEntity(target) {
-  const mapping = TYPE_MAP[target.entityType];
-  if (!mapping) throw new Error(`UNSUPPORTED_TYPE: ${target.entityType}`);
+  const kind = TYPE_MAP[target.entityType];
+  if (!kind) throw new Error(`UNSUPPORTED_TYPE: ${target.entityType}`);
 
   if (target.javdbEntityId) {
     return { id: String(target.javdbEntityId), name: target.name, method: 'cached' };
@@ -455,7 +230,7 @@ async function resolveEntity(target) {
   let lastCandidates = '';
   for (const candidate of queryVariants(target.name)) {
     query = candidate.keyword;
-    items = await searchEntities(target, mapping, query);
+    items = await searchEntities(kind, query);
     if (items.length === 0) continue;
     lastCandidates = describeCandidates(items);
 
@@ -469,23 +244,13 @@ async function resolveEntity(target) {
         candidateCount: items.length,
       };
     }
-
-    const detailed = await matchEntityDetails(mapping, items, target.name, 8);
-    if (detailed) {
-      return {
-        id: String(detailed.item.id),
-        name: detailed.detail?.name || candidateNames(detailed.item)[0] || target.name,
-        method: detailed.method,
-        query,
-        candidateCount: items.length,
-      };
-    }
   }
 
   // 系列名在 JavDB 的实体搜索里偶尔搜不到，退回全类型搜索再取 series 维度
-  if (target.entityType === 'series') {
-    const data = await authorized('/api/v2/search', { params: { q: query || target.name, page: 1 } });
-    items = Array.isArray(data.series) ? data.series : [];
+  if (kind === 'series') {
+    await pace();
+    const html = await fetchHtml(searchPath(query || target.name));
+    items = parseEntitySearch(html, 'series');
     lastCandidates = describeCandidates(items);
     const picked = pickEntity(items, target.name);
     if (picked) {
@@ -506,38 +271,34 @@ async function resolveEntity(target) {
 }
 
 async function fetchUpcoming(target, entityId) {
-  const mapping = TYPE_MAP[target.entityType];
-  if (!mapping) return [];
-  const zone = String(target.entityKey || '').startsWith('uncensored/') ? 1 : 0;
-  const data = await authorized('/api/v1/movies/tags', {
-    params: {
-      filter_by: `${zone}:${mapping.letter}:${entityId}`,
-      sort_by: 'release',
-      order_by: 'desc',
-      page: 1,
-      limit: 30,
-    },
-  });
-  const movies = Array.isArray(data.movies) ? data.movies : [];
+  const kind = TYPE_MAP[target.entityType];
+  if (!kind) return [];
+  await pace();
+  // 实体页按发售日倒序，第一页即可覆盖全部未发售作品
+  const html = await fetchHtml(entityPath(kind, entityId));
   const today = shanghaiDate();
 
-  return movies
-    .map((movie) => {
-      const code = String(movie.number || '').trim();
-      const releaseDate = String(movie.release_date || '').trim();
-      const cover = String(movie.cover_url || movie.thumb_url || '').trim();
-      return {
-        code,
-        title: String(movie.title || movie.origin_title || code).trim(),
-        cover: cover || undefined,
-        releaseDate,
-      };
-    })
+  return parseMovieItems(html)
+    .map((movie) => ({
+      code: movie.code,
+      title: movie.title || movie.code,
+      cover: movie.cover || undefined,
+      releaseDate: movie.releaseDate,
+    }))
     .filter((movie) => (
       movie.code
       && /^\d{4}-\d{2}-\d{2}$/.test(movie.releaseDate)
       && movie.releaseDate >= today
     ));
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`HTTP ${response.status}: invalid JSON response`);
+  }
 }
 
 async function atlasRequest(path, init = {}) {
@@ -581,10 +342,6 @@ async function main() {
     console.error('Missing ATLAS_RANKING_IMPORT_URL or RANKINGS_IMPORT_SECRET');
     process.exit(1);
   }
-  if (!USERNAME || !PASSWORD) {
-    console.error('Missing JAVDB_USERNAME or JAVDB_PASSWORD');
-    process.exit(1);
-  }
 
   const data = await atlasRequest(`/api/internal/follows/upcoming/targets?limit=${TARGET_LIMIT}`);
   const targets = Array.isArray(data.targets) ? data.targets : [];
@@ -594,8 +351,6 @@ async function main() {
   }
 
   console.log(`Syncing ${targets.length} followed target(s).`);
-  await login();
-  console.log(`JavDB login ok (${HOSTS[hostIndex % HOSTS.length]}).`);
 
   const results = [];
   let fetchedWorks = 0;

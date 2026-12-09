@@ -249,7 +249,8 @@
         "announcements": "網站公告",
         "aliases": "別名管理",
         "sources": "源站管理",
-        "posts": "貼文管理"
+        "posts": "貼文管理",
+        "javdbSession": "JavDB 會話"
       }
     },
     "dashboard": {
@@ -1412,6 +1413,78 @@
       "systemBuiltin": "系統內建",
       "priority": "優先級 {{count}}",
       "noDescription": "暫無描述"
+    },
+    "javdbSession": {
+      "title": "JavDB 會話",
+      "desc": "無碼榜與 TOP250 抓取需要 JavDB 網頁登入態；請在本機執行命令完成一次登入。",
+      "stateLabel": "目前狀態",
+      "stateReady": "已登入",
+      "stateMissing": "未登入",
+      "stateExpired": "已過期",
+      "stateDisabled": "未設定匯入密鑰",
+      "updatedAt": "更新時間",
+      "expiresAt": "預計過期",
+      "getCookie": "取得 Cookie",
+      "clear": "清除會話",
+      "cleared": "已清除 JavDB 會話",
+      "clearFailed": "清除會話失敗",
+      "loadFailed": "取得會話狀態失敗",
+      "tokenFailed": "產生上傳碼失敗",
+      "copied": "命令已複製",
+      "copyFailed": "複製失敗，請手動選取命令",
+      "commandTitle": "在本機執行以下命令",
+      "commandHint": "上傳碼 {{time}} 前有效，僅可使用一次。",
+      "commandNote": "命令會開啟獨立 Chrome 視窗，完成登入（含圖形驗證碼）後自動上傳並關閉視窗。",
+      "probe": "測試抓取連通性",
+      "probeOk": "Worker 可直連 JavDB",
+      "probeBlocked": "Worker 出口被 Cloudflare 攔截（403）",
+      "probeEmpty": "可連通但未解析到條目，會話可能已失效",
+      "probeFailed": "連通性測試失敗",
+      "probeResult": "HTTP {{status}} · 條目 {{items}} · 耗時 {{ms}}ms · {{error}}",
+      "manualTitle": "手動觸發",
+      "manualHint": "有碼榜與即將發售匿名可抓；無碼榜與 TOP250 需要登入。點擊後會在目前請求內執行，完成後自動重新整理日誌。",
+      "jobs": {
+        "censored-week": "有碼週榜",
+        "censored-month": "有碼月榜",
+        "uncensored-week": "無碼週榜",
+        "uncensored-month": "無碼月榜",
+        "top250": "TOP250",
+        "upcoming": "即將發售"
+      },
+      "triggerDone": "執行完成，日誌已重新整理",
+      "pasteTitle": "貼上 Cookie 儲存登入",
+      "pasteHint": "在已登入 javdb.com 的瀏覽器開啟開發者工具，複製請求標頭 Cookie 的整段值貼到這裡即可，不必在本機執行命令。",
+      "pasteSave": "儲存 Cookie",
+      "cookieSaved": "Cookie 已儲存",
+      "cookieSaveFailed": "儲存 Cookie 失敗",
+      "triggerFailed": "觸發失敗",
+      "logsTitle": "執行日誌",
+      "logsEmpty": "尚無執行紀錄",
+      "logsFailed": "取得執行日誌失敗",
+      "status": {
+        "success": "成功",
+        "partial": "部分成功",
+        "failed": "失敗",
+        "skipped": "已跳過"
+      },
+      "filter": {
+        "jobAll": "全部任務",
+        "statusAll": "全部狀態"
+      },
+      "table": {
+        "time": "時間",
+        "job": "任務",
+        "status": "狀態",
+        "items": "條目",
+        "duration": "耗時",
+        "message": "說明",
+        "action": "操作",
+        "detail": "詳情"
+      },
+      "pagination": "第 {{page}} / {{totalPages}} 頁，共 {{total}} 條",
+      "prev": "上一頁",
+      "next": "下一頁",
+      "detailTitle": "執行詳情 #{{id}}"
     },
     "cleanup": {
       "confirmSelected": "確定清理選取的 {{count}} 條資料嗎？此操作不可撤銷。",

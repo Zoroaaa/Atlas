@@ -14,6 +14,7 @@ import { adminSessionRoutes } from './sessions';
 import { adminAnalyticsRoutes } from './analytics';
 import { adminErrorRoutes } from './errors';
 import { adminAliasRoutes } from './aliases';
+import { adminJavdbSessionRoutes } from './javdb-session';
 
 export const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -30,3 +31,4 @@ adminRoutes.route('/', adminSessionRoutes);
 adminRoutes.route('/', adminAnalyticsRoutes);
 adminRoutes.route('/', adminErrorRoutes);
 adminRoutes.route('/', adminAliasRoutes);
+adminRoutes.route('/javdb-session', adminJavdbSessionRoutes);

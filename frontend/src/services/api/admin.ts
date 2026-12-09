@@ -128,8 +128,7 @@ export interface AliasSuggestResult {
 }
 
 /** 后台管理接口集合；分页接口统一把后端 rows/total 映射为 items/totalPages。 */
-export const adminApi = {
-  getRoles: async (): Promise<Role[]> => {
+export const adminApi = {  getRoles: async (): Promise<Role[]> => {
     const response = await apiClient.get<{ success: boolean; data: { roles: Role[] } }>('/admin/roles');
     return response.data.roles;
   },
@@ -1026,3 +1025,113 @@ export const r2AdminApi = {
     return response.data;
   },
 };
+
+export interface JavdbSessionStatus {
+  configured: boolean;
+  disabled: boolean;
+  updatedAt: number | null;
+  expiresAt: number | null;
+}
+
+/** JavDB 网页会话：管理后台查看状态、生成一次性上传码、清除会话。 */
+export const javdbSessionApi = {
+  getStatus: async (): Promise<JavdbSessionStatus> => {
+    const response = await apiClient.get<{ success: boolean; data: JavdbSessionStatus }>(
+      '/admin/javdb-session'
+    );
+    return response.data;
+  },
+
+  createUploadToken: async (): Promise<{ token: string; expiresAt: number }> => {
+    const response = await apiClient.post<{
+      success: boolean;
+      data: { token: string; expiresAt: number };
+    }>('/admin/javdb-session/token', {});
+    return response.data;
+  },
+
+  clear: async (): Promise<void> => {
+    await apiClient.delete<{ success: boolean }>('/admin/javdb-session', undefined);
+  },
+
+  probe: async (): Promise<JavdbProbeResult> => {
+    const response = await apiClient.post<{ success: boolean; data: JavdbProbeResult }>(
+      '/admin/javdb-session/probe',
+      {}
+    );
+    return response.data;
+  },
+
+  listLogs: async (params: {
+    page?: number;
+    pageSize?: number;
+    job?: string;
+    status?: string;
+  } = {}): Promise<JavdbSyncLogPage> => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.job) query.set('job', params.job);
+    if (params.status) query.set('status', params.status);
+    const response = await apiClient.get<{ success: boolean; data: JavdbSyncLogPage }>(
+      `/admin/javdb-session/logs?${query.toString()}`
+    );
+    return response.data;
+  },
+
+  getLog: async (id: number): Promise<JavdbSyncLogDetail> => {
+    const response = await apiClient.get<{ success: boolean; data: JavdbSyncLogDetail }>(
+      `/admin/javdb-session/logs/${id}`
+    );
+    return response.data;
+  },
+
+  trigger: async (job: JavdbSyncJob): Promise<void> => {
+    await apiClient.post<{ success: boolean }>('/admin/javdb-session/sync', { job });
+  },
+
+  /** 直接保存从浏览器复制的 Cookie 请求头，无需本机脚本 */
+  saveCookie: async (cookie: string): Promise<void> => {
+    await apiClient.post<{ success: boolean }>('/admin/javdb-session/cookie', { cookie });
+  },
+};
+
+export type JavdbSyncJob =
+  | 'censored-week'
+  | 'censored-month'
+  | 'uncensored-week'
+  | 'uncensored-month'
+  | 'top250'
+  | 'upcoming';
+
+export interface JavdbSyncLogRow {
+  id: number;
+  job: string;
+  status: string;
+  started_at: number;
+  finished_at: number | null;
+  duration_ms: number | null;
+  items: number;
+  message: string | null;
+}
+
+export interface JavdbSyncLogDetail extends JavdbSyncLogRow {
+  detail: unknown;
+}
+
+export interface JavdbSyncLogPage {
+  items: JavdbSyncLogRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface JavdbProbeResult {
+  status: number;
+  bytes: number;
+  itemCount: number;
+  durationMs: number;
+  blocked: boolean;
+  error?: string;
+}

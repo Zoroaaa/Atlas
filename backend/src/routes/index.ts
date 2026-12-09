@@ -17,6 +17,7 @@ export { dataStorageRoutes } from './data-storage';
 export { r2AdminRoutes } from './r2-admin';
 export { recommendRoutes } from './recommend';
 export { rankingsRoutes } from './rankings';
+export { javdbSessionInternalRoutes } from './javdb-session-internal';
 export { notificationRoutes } from './notifications';
 export { followRoutes } from './follows';
 export { followsInternalRoutes } from './follows-internal';

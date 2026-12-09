@@ -249,7 +249,8 @@
         "announcements": "Announcements",
         "aliases": "Alias Management",
         "sources": "Source Management",
-        "posts": "Posts"
+        "posts": "Posts",
+        "javdbSession": "JavDB Session"
       }
     },
     "dashboard": {
@@ -1412,6 +1413,78 @@
       "systemBuiltin": "Built-in",
       "priority": "Priority {{count}}",
       "noDescription": "No description"
+    },
+    "javdbSession": {
+      "title": "JavDB Session",
+      "desc": "Uncensored rankings and TOP250 need a signed-in javdb.com session. Run the command locally to sign in once.",
+      "stateLabel": "Status",
+      "stateReady": "Signed in",
+      "stateMissing": "Not signed in",
+      "stateExpired": "Expired",
+      "stateDisabled": "Import secret not configured",
+      "updatedAt": "Updated",
+      "expiresAt": "Expires",
+      "getCookie": "Get cookie",
+      "clear": "Clear session",
+      "cleared": "JavDB session cleared",
+      "clearFailed": "Failed to clear session",
+      "loadFailed": "Failed to load session status",
+      "tokenFailed": "Failed to create upload token",
+      "copied": "Command copied",
+      "copyFailed": "Copy failed, select the command manually",
+      "commandTitle": "Run this command on your machine",
+      "commandHint": "The token is valid until {{time}} and can be used once.",
+      "commandNote": "The command opens a separate Chrome window; after you sign in (CAPTCHA included) it uploads the cookie and closes the window.",
+      "probe": "Test connectivity",
+      "probeOk": "Worker can reach JavDB directly",
+      "probeBlocked": "Worker egress blocked by Cloudflare (403)",
+      "probeEmpty": "Reachable but no items parsed; the session may have expired",
+      "probeFailed": "Connectivity test failed",
+      "probeResult": "HTTP {{status}} · items {{items}} · {{ms}}ms · {{error}}",
+      "manualTitle": "Manual trigger",
+      "manualHint": "Censored rankings and upcoming works are anonymous; uncensored and TOP250 need a login. Jobs run inline and the logs refresh when done.",
+      "jobs": {
+        "censored-week": "Censored weekly",
+        "censored-month": "Censored monthly",
+        "uncensored-week": "Uncensored weekly",
+        "uncensored-month": "Uncensored monthly",
+        "top250": "TOP250",
+        "upcoming": "Upcoming"
+      },
+      "triggerDone": "Finished, logs refreshed",
+      "pasteTitle": "Paste a cookie to sign in",
+      "pasteHint": "Open devtools on a signed-in javdb.com tab, copy the whole Cookie request header value and paste it here. No local command needed.",
+      "pasteSave": "Save cookie",
+      "cookieSaved": "Cookie saved",
+      "cookieSaveFailed": "Failed to save cookie",
+      "triggerFailed": "Failed to trigger",
+      "logsTitle": "Execution logs",
+      "logsEmpty": "No runs yet",
+      "logsFailed": "Failed to load execution logs",
+      "status": {
+        "success": "Success",
+        "partial": "Partial",
+        "failed": "Failed",
+        "skipped": "Skipped"
+      },
+      "filter": {
+        "jobAll": "All jobs",
+        "statusAll": "All statuses"
+      },
+      "table": {
+        "time": "Time",
+        "job": "Job",
+        "status": "Status",
+        "items": "Items",
+        "duration": "Duration",
+        "message": "Message",
+        "action": "Action",
+        "detail": "Detail"
+      },
+      "pagination": "Page {{page}} / {{totalPages}}, {{total}} total",
+      "prev": "Prev",
+      "next": "Next",
+      "detailTitle": "Run detail #{{id}}"
     },
     "cleanup": {
       "confirmSelected": "Clean up {{count}} selected rows? This cannot be undone.",

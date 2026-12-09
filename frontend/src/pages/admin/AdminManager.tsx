@@ -19,8 +19,9 @@ import { AliasTab } from './AliasTab';
 import { RankingsArchiveTab } from './RankingsArchiveTab';
 import { SourcesTab } from './SourcesTab';
 import { PostsTab } from './PostsTab';
+import { JavdbSessionTab } from './JavdbSessionTab';
 
-type TabType = 'users' | 'sessions' | 'actions' | 'email-logs' | 'analytics' | 'observability' | 'trends' | 'activity-ranking' | 'reports' | 'roles' | 'config' | 'cleanup' | 'feedback' | 'announcements' | 'data-storage' | 'rankings-archive' | 'aliases' | 'sources' | 'posts';
+type TabType = 'users' | 'sessions' | 'actions' | 'email-logs' | 'analytics' | 'observability' | 'trends' | 'activity-ranking' | 'reports' | 'roles' | 'config' | 'cleanup' | 'feedback' | 'announcements' | 'data-storage' | 'rankings-archive' | 'aliases' | 'sources' | 'posts' | 'javdb-session';
 
 export const AdminManager: React.FC = () => {
   const location = useLocation();
@@ -28,6 +29,7 @@ export const AdminManager: React.FC = () => {
   const getTabFromPath = useCallback((): TabType => {
     const p = location.pathname;
     if (p.includes('/posts')) return 'posts';
+    if (p.includes('/javdb-session')) return 'javdb-session';
     if (p.includes('/sources')) return 'sources';
     if (p.includes('/sessions')) return 'sessions';
     if (p.includes('/actions')) return 'actions';
@@ -72,6 +74,7 @@ export const AdminManager: React.FC = () => {
       {activeTab === 'aliases' && <AliasTab />}
       {activeTab === 'sources' && <SourcesTab />}
       {activeTab === 'posts' && <PostsTab />}
+      {activeTab === 'javdb-session' && <JavdbSessionTab />}
     </div>
   );
 };

@@ -20,6 +20,7 @@ import {
   Heart,
   History,
   Image as ImageIcon,
+  KeyRound,
   Languages,
   LayoutDashboard,
   ListChecks,
@@ -171,6 +172,7 @@ export const adminNavGroups: WorkspaceNavGroup[] = [
     labelKey: 'nav:dashboard.groups.resources',
     items: [
       { id: 'sources', labelKey: 'nav:adminPanel.items.sources', icon: <Database className="h-[17px] w-[17px]" />, path: '/admin-panel/sources' },
+      { id: 'javdb-session', labelKey: 'nav:adminPanel.items.javdbSession', icon: <KeyRound className="h-[17px] w-[17px]" />, path: '/admin-panel/javdb-session' },
     ],
   },
   {

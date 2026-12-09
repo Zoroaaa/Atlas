@@ -347,42 +347,28 @@ push 到 `main` 与所有 PR 都会执行：后端 typecheck / lint / test → �
 
 ### 3. 榜单抓取 workflow
 
-`.github/workflows/javdb-ranking-daily.yml`（每天 18:00 UTC）需要四个仓库 Secret：
+榜单抓取在 Worker 内完成，不再走 GitHub Actions：GitHub 运行器为机房 IP，访问 javdb.com 会被 Cloudflare 拦截（403），Worker 出口可直连。
 
-| 仓库 Secret | 值 | 缺了会怎样 |
-|---|---|---|
-| `ATLAS_RANKING_IMPORT_URL` | `https://atlas.wort.uk/api/internal/rankings/import` | 判空后 `exit 1`，导入步骤直接失败 |
-| `RANKINGS_IMPORT_SECRET` | 与 Worker 上同名 secret 完全一致 | 接口返回 401 `榜单导入密钥不匹配` |
-| `JAVDB_USERNAME` | JavDB 账号用户名 | 抓取步骤报 `Missing JAVDB_USERNAME or JAVDB_PASSWORD` |
-| `JAVDB_PASSWORD` | JavDB 账号密码 | 同上；登录失败时会输出 JavDB 返回的错误码（如账号不存在、密码错误） |
-
-- 不要填已退役的 `atlasapi.wort.uk`；也不要填 `*.workers.dev`，除非自定义域名前面被 WAF 拦。
-- 若导入返回 403，说明 WAF / Bot Fight 拦了 Actions 出口 IP，需要给 `/api/internal/rankings/import` 加 WAF 跳过规则。
-- `javdb-ranking-probe.yml` 不读这两个 secret。
-
-TOP250 使用 `.github/workflows/javdb-top250-sync.yml`（每天 19:30 UTC，东八区次日 03:30）：
-- 每月 1–4 日分别同步「全部 / 有码 / 无码 / FC2」总榜（欧美暂不考虑）；
-- 每月 5 日起分别同步 2008–当前年份年度榜（一天一个；2027 年起 24 日自动顺延 2027）；
-- 每个榜单 13 页，按 4 页一批、批间 20 秒执行；手动运行可指定 `list` / `year` / `pages`；
+- 调度复用现有 `*/30 * * * *` cron，按东八区时刻分派：18:00 周榜、18:30 月榜、19:30 TOP250；
+- 有码/无码两个通道串行抓取，失败只记日志，不影响其它 cron 任务；
+- TOP250 每月 1–4 日跑「全部 / 有码 / 无码 / FC2」总榜，5 日起跑 2008–当前年份年度榜；
+- 抓取 `/rankings/top` 每页 40 条、共 7 页，去重后取前 250；
+- 需要 JavDB 登录态：管理后台「JavDB 会话」点击「获取 Cookie」生成一次性上传码，在本机运行 `node scripts/javdb/capture-session.mjs --token <上传码>`，在弹出的 Chrome 窗口完成登录即可；
+- cookie 以 AES-GCM 密文存在 `javdb_session` 表，密钥由 `RANKINGS_IMPORT_SECRET` 派生；会话过期后抓取会跳过并打印日志，重新登录即可；
+- 后台「JavDB 会话」可用「测试抓取连通性」确认 Worker 出口是否仍可直连；
+- 脚本仍保留在 `scripts/rankings/`，仅用于本地手动补抓；
 - 榜单归档表由 `database/migrations/0006_jav_library.sql` 自动创建；
 - 历史上的周榜/月榜补档与名次修正脚本已在生产执行完毕，归档在 Git 历史中，不需要重复执行；
 
-### 4. 即将发售同步 workflow
+### 4. 即将发售同步
 
-`.github/workflows/follow-upcoming-sync.yml` 由 Worker 每 30 分钟通过 GitHub API 主动触发（原生 `schedule` 仅兜底，GitHub 会延迟或跳过）。
+由 Worker 的 `*/30 * * * *` cron 直接完成，不再经过 GitHub Actions（运行器出口会被 Cloudflare 拦截）。
 
-- Worker `[vars]` 已配置 `GITHUB_REPOSITORY` / `GITHUB_DISPATCH_REF`；
-- 需要在 Worker 上执行 `npx wrangler secret put GITHUB_DISPATCH_TOKEN`，PAT 权限为 `actions:write`；
-- 未配置该 secret 时 Worker 静默跳过，仅依赖 GitHub 原生 schedule。
-
-workflow 复用上面的四个 Secret：
-
-- `ATLAS_RANKING_IMPORT_URL` 只用于推导站点 origin，脚本会请求 `/api/internal/follows/upcoming/targets` 与 `/api/internal/follows/upcoming/import`。
-- 两处内部接口与榜单导入共用 `RANKINGS_IMPORT_SECRET` 和 `x-rankings-secret` 请求头。
-- 单轮默认最多 20 个关注对象，按 5 个一批执行，批间等待 10 秒；批内请求间隔至少 3 秒并带随机抖动。
-- 单个对象最快 30 分钟刷新一次，失败按指数退避；目标按最后同步时间轮转，关注较多时自动分散到后续轮次。
-- 手动运行时可传 `limit` 输入（1-20）验证链路，不会修改任何本地文件。
-- 若这两个接口返回 403，说明 WAF / Bot Fight 拦了 Actions 出口 IP，需要给 `/api/internal/follows/*` 也加与榜单导入相同的 WAF 跳过规则。
+- 每轮最多 20 个关注对象，串行请求、间隔 2 秒；单个对象失败不影响其它对象；
+- 单个对象最快 30 分钟刷新一次，失败按指数退避；目标按最后同步时间轮转；
+- 依赖同一份 JavDB 登录 cookie，未登录时整轮跳过并打印日志；
+- 不再需要 `GITHUB_DISPATCH_TOKEN` / `GITHUB_DISPATCH_REF`，Worker 上如已配置可删除；
+- 本地脚本 `scripts/follows/javdb-upcoming-sync.mjs` 保留，仅用于在能访问站点的机器上手动补跑。
 
 ---
 
