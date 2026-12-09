@@ -8,9 +8,12 @@
  * 站点改版时这里会先失效，表现为条目数为 0。
  */
 import type { Env } from '@/types';
+import { loadJavdbSession, saveJavdbSession } from './javdb-session';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_RETRIES = 2;
+/** 登录态续期间隔：按天续期即可，避免每次抓取都写库 */
+const SESSION_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const WEB_HEADERS = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
@@ -59,6 +62,10 @@ export async function fetchJavdbHtml(env: Env, path: string, cookie = ''): Promi
       const html = await response.text();
       // 登录墙与挑战页通常只有几百字节，直接判失败避免解析出空列表
       if (html.length < 2_000) throw new Error(`unexpected short page (${html.length} bytes)`);
+      // 登录态顺手按天续期；匿名抓取不处理，避免把游客会话写进库
+      await maybeRefreshJavdbSession(env, response, cookie).catch((error) =>
+        console.error('[javdb-session] 自动续期失败：', error)
+      );
       return html;
     } catch (error) {
       lastError = error;
@@ -146,6 +153,38 @@ export async function checkJavdbLogin(env: Env, cookie: string): Promise<JavdbLo
   } catch {
     return { state: 'error', refreshedCookie: null, expiresAt: null };
   }
+}
+
+/**
+ * 按天滚动续期登录会话：抓取成功后把 JavDB 重发的 _jdb_session 写回库。
+ *
+ * 约束：
+ *   - 匿名抓取（cookie 为空）不处理，否则会把游客会话写进库；
+ *   - 距上次保存/续期不足 24 小时直接跳过，避免每次抓取都写库；
+ *   - 会话已过期时重发的只是游客会话，覆盖会丢失登录态，因此不续期。
+ */
+async function maybeRefreshJavdbSession(env: Env, response: Response, sentCookie: string): Promise<void> {
+  if (!sentCookie) return;
+  const secret = env.RANKINGS_IMPORT_SECRET;
+  if (!secret) return;
+  const refreshed = readRefreshedSession(response.headers);
+  if (!refreshed) return;
+
+  const session = await loadJavdbSession(env.DB, secret);
+  if (!session) return;
+  if (Date.now() - session.updatedAt < SESSION_REFRESH_INTERVAL_MS) return;
+  if (!session.expiresAt || session.expiresAt <= Date.now()) return;
+
+  const pairs = session.cookie.split(';').map((item) => item.trim()).filter(Boolean);
+  const next = `_jdb_session=${refreshed.value}`;
+  const index = pairs.findIndex((item) => item.startsWith('_jdb_session='));
+  if (index >= 0) pairs[index] = next;
+  else pairs.push(next);
+
+  await saveJavdbSession(env.DB, secret, {
+    cookie: pairs.join('; '),
+    expiresAt: refreshed.expiresAt,
+  });
 }
 
 export interface ParsedMovie {

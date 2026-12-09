@@ -15,7 +15,7 @@
          ├─ /api、/api/*   → Hono 路由（run_worker_first）
          ├─ 其余路径        → frontend/dist（not_found_handling = single-page-application）
          ├─ D1（绑定名 DB，database_name = codeseek）
-         ├─ Cron Triggers（每小时清理 / 每 30 分钟关注检测 + 邮件摘要 / 每分钟补全批次）
+         ├─ Cron Triggers（每小时清理 / 每分钟增量任务、关注检测、邮件摘要与 JavDB 抓取，任务时刻带抖动）
          ├─ 外部服务（GitHub OAuth / Google OAuth / Resend / TMDB / 搜索源）
          └─ 自定义域：<your-domain>（前端与 API 同源）
 ```
@@ -274,15 +274,14 @@ run_worker_first = ["/api", "/api/*"]   # 必须同时写裸路径与通配符
 
 ## 九、Cron Triggers
 
-`backend/wrangler.toml` 已配置 3 条触发器，`backend/src/index.ts` 的 `scheduled` 按 `event.cron` 精确匹配分发；传入其他字符串不执行任何任务。
+`backend/wrangler.toml` 已配置 2 条触发器，`backend/src/index.ts` 的 `scheduled` 按 `event.cron` 精确匹配分发；传入其他字符串不执行任何任务。
 
 | Cron | 频率 | 任务 |
 |---|---|---|
 | `5 * * * *` | 每小时 | 清理过期会话、7 天前验证码、分批数据清理（rate_limits / post_views / data_records）、补全待处理 JAV 记录、推荐标签词典同步（7 天到期判断） |
-| `*/30 * * * *` | 每 30 分钟 | 关注对象新作检测（≤20 个，5 个一批、批间 10 秒）+ 邮件摘要合并发送（≤15 封）；两者串行执行 |
-| `* * * * *` | 每分钟 | 管理看板手动触发的 JAV 详情补全批次 |
+| `* * * * *` | 每分钟 | 详情补全、封面回填加速通道、R2 扫描；关注对象新作检测（每 30 分钟窗口 ±5 分钟）、邮件摘要、发售提醒；JavDB 榜单与即将发售（时刻带抖动） |
 
-小时任务固定在 `:05`，避开 `*/30` 的整半点。各任务各自持有 `cron_locks` 租约（`database/migrations/0005_system_notifications.sql`），上一轮未跑完时本轮跳过。
+小时任务固定在 `:05`。每分钟触发器里的周期任务用「日期 + 任务 + 窗口」哈希出确定性偏移，同一窗口只有一个分钟会命中（不会重复触发），偏移每天不同。各任务各自持有 `cron_locks` 租约（`database/migrations/0005_system_notifications.sql`），上一轮未跑完时本轮跳过。
 
 **手动触发**
 
@@ -348,7 +347,7 @@ push 到 `main` 与所有 PR 都会执行：后端 typecheck / lint / test → �
 
 榜单抓取在 Worker 内完成，不再走 GitHub Actions：GitHub 运行器为机房 IP，访问 javdb.com 会被 Cloudflare 拦截（403），Worker 出口可直连。
 
-- 调度复用现有 `*/30 * * * *` cron，按东八区时刻分派：18:00 周榜、18:30 月榜、19:30 TOP250；
+- 调度在每分钟触发器里按东八区时刻判定：周榜约 18:00、月榜约 18:30、TOP250 约 19:30，各自带 ±30 分钟确定性偏移（每天时刻不同，不是精确定点）；
 - 有码/无码两个通道串行抓取，失败只记日志，不影响其它 cron 任务；
 - TOP250 每月 1–4 日跑「全部 / 有码 / 无码 / FC2」总榜，5 日起跑 2008–当前年份年度榜；
 - 抓取 `/rankings/top` 每页 40 条、共 7 页，去重后取前 250；
@@ -361,7 +360,7 @@ push 到 `main` 与所有 PR 都会执行：后端 typecheck / lint / test → �
 
 ### 4. 即将发售同步
 
-由 Worker 的 `*/30 * * * *` cron 直接完成，不再经过 GitHub Actions（运行器出口会被 Cloudflare 拦截）。
+由 Worker 的每分钟 cron 直接完成，不再经过 GitHub Actions（运行器出口会被 Cloudflare 拦截）。
 
 - 每轮最多 20 个关注对象，串行请求、间隔 2 秒；单个对象失败不影响其它对象；
 - 单个对象最快 30 分钟刷新一次，失败按指数退避；目标按最后同步时间轮转；

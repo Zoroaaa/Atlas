@@ -1458,6 +1458,7 @@
       "cookieSaved": "Cookie 已保存",
       "cookieInvalid": "Cookie 未处于登录状态：请确认已在 javdb.com 登录后复制完整 Cookie",
       "cookieSaveFailed": "保存 Cookie 失败",
+      "autoRefreshHint": "登录态每天自动续期一次：抓取成功后会把 JavDB 重发的新会话写回，无需频繁重贴；改密码或被风控时才需要重新登录。",
       "triggerFailed": "触发失败",
       "logsTitle": "执行日志",
       "logsEmpty": "暂无执行记录",

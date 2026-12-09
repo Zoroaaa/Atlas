@@ -16,6 +16,7 @@ import { importRankingSnapshot } from './ranking-import';
 import { purgeRankingCaches } from './ranking-cache';
 import { loadJavdbSession } from './javdb-session';
 import { fetchJavdbHtml, parseMovieItems, sleep } from './javdb-web';
+import { deterministicJitter } from '@/utils/schedule';
 import { insertJavdbSyncLog } from '@/repositories/javdb-sync-log-repository';
 
 const PAGE_SIZE = 40;
@@ -274,13 +275,21 @@ export async function runTop250Job(env: Env): Promise<void> {
 }
 
 /**
- * cron 入口：按东八区时间分派。
- *   18:00 周榜（有码 + 无码）、18:30 月榜、19:30 TOP250
- * 只在对应时刻执行，其余 30 分钟一次的空跑直接返回。
+ * cron 入口（每分钟调用一次）：按东八区日计划判断是否到点。
+ *   周榜 18:00、月榜 18:30、TOP250 19:30，各带 ±30 分钟确定性偏移。
+ *
+ * 为什么不用精确时刻：固定分钟请求外部站特征明显；偏移按「日期 + 任务」生成，
+ * 同一分钟内多次检查结果一致，不需要额外持久化调度状态。
  */
-export async function runJavdbRankingCron(env: Env): Promise<void> {
-  const now = shanghaiNow();
-  if (now.hour === 18 && now.minute === 0) await runRankingJob(env, 'weekly');
-  else if (now.hour === 18 && now.minute === 30) await runRankingJob(env, 'monthly');
-  else if (now.hour === 19 && now.minute === 30) await runTop250Job(env);
+export async function runJavdbRankingCron(env: Env, now = Date.now()): Promise<void> {
+  const current = shanghaiNow(now);
+  const minuteOfDay = current.hour * 60 + current.minute;
+  const dateKey = `${current.year}-${current.month}-${current.day}`;
+  const isDue = (job: string, baseMinute: number) =>
+    minuteOfDay === (baseMinute + deterministicJitter(`${dateKey}:${job}`, 30) + 1440) % 1440;
+
+  // 各自独立判断：偏移后偶发撞到同一分钟时两个任务都执行，不会漏掉其中一个
+  if (isDue('ranking-weekly', 18 * 60)) await runRankingJob(env, 'weekly');
+  if (isDue('ranking-monthly', 18 * 60 + 30)) await runRankingJob(env, 'monthly');
+  if (isDue('top250', 19 * 60 + 30)) await runTop250Job(env);
 }

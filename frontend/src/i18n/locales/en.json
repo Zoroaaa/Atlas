@@ -1458,6 +1458,7 @@
       "cookieSaved": "Cookie saved",
       "cookieInvalid": "Cookie is not signed in. Sign in to javdb.com and copy the full Cookie header.",
       "cookieSaveFailed": "Failed to save cookie",
+      "autoRefreshHint": "The session renews once a day: after a successful fetch, the refreshed JavDB session is saved back automatically. Re-paste only after a password change or risk-control block.",
       "triggerFailed": "Failed to trigger",
       "logsTitle": "Execution logs",
       "logsEmpty": "No runs yet",

@@ -253,6 +253,10 @@ export const JavdbSessionTab: React.FC = () => {
           </div>
         </dl>
 
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          {t('admin:javdbSession.autoRefreshHint')}
+        </p>
+
         <div className="mt-5 flex flex-wrap gap-2">
           <Button size="sm" onClick={createToken} disabled={busy || status?.disabled}>
             <KeyRound className="h-4 w-4" />

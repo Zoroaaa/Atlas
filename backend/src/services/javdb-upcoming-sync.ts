@@ -20,6 +20,7 @@ import {
   searchPath,
   sleep,
 } from './javdb-web';
+import { dueSlot } from '@/utils/schedule';
 import { loadJavdbSession } from './javdb-session';
 
 const REQUEST_INTERVAL_MS = 2_000;
@@ -246,6 +247,15 @@ async function fetchUpcoming(
       (movie) =>
         movie.code && /^\d{4}-\d{2}-\d{2}$/.test(movie.releaseDate) && movie.releaseDate >= today
     );
+}
+
+/**
+ * cron 入口（每分钟调用）：每个 30 分钟窗口按「日期 + 窗口号」做 ±5 分钟确定性偏移。
+ *
+ * 同一分钟内重复检查结果一致，无需持久化调度状态；偏移后不会出现固定 :00/:30 的请求特征。
+ */
+export function dueJavdbUpcomingTick(now = Date.now()): boolean {
+  return dueSlot(now, 30, 'upcoming', 5);
 }
 
 /**

@@ -36,10 +36,11 @@ import { runContentSubscriptionCheck } from '@/services/content-subscription-ser
 import { withCronLock } from '@/services/cron-lock';
 import { deleteExpiredOAuthLoginCodes } from '@/repositories/oauth-login-repository';
 import { runJavdbRankingCron } from '@/services/javdb-ranking-sync';
-import { runJavdbUpcomingCron } from '@/services/javdb-upcoming-sync';
+import { runJavdbUpcomingCron, dueJavdbUpcomingTick } from '@/services/javdb-upcoming-sync';
 import { runJavdbSessionNotice } from '@/services/javdb-session-notice';
 import { dispatchReleaseReminders } from '@/services/release-reminder';
 import { handleProxyRequest } from '@/services/proxy';
+import { dueSlot } from '@/utils/schedule';
 
 /** 30 分钟一轮的任务：租约 25 分钟，超过即认为上一轮已异常终止 */
 const HALF_HOUR_LOCK_TTL_MS = 25 * 60_000;
@@ -197,70 +198,17 @@ export default {
     return app.fetch(request, env, ctx);
   },
   scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    // 三类触发器错开分钟：*/30 落在 :00/:30，小时任务在 :05，
-    // 每分钟任务只跑轻量的增量任务（详情补全、封面回填加速通道、R2 扫描分片），
-    // 不参与关注/邮件链路。
-    if (event.cron === '*/30 * * * *') {
-      // 每 30 分钟：关注女优新作检测 + 邮件通知合并发送。
-      // 两个任务串行执行：关注检测按 5 个一批、批间 10 秒限速；邮件排在后面发送，
-      // 避免同一时刻对 JavBus 与邮件服务产生突发子请求。
-      // 每个任务各自持租约锁：上一轮没跑完（抓外部站慢）时，本轮直接跳过，
-      // 由下一轮补上，避免重复写库、重复通知。
-      ctx.waitUntil(
-        (async () => {
-          try {
-            const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () =>
-            runWatchCheck(env.DB, { tmdbApiKey: env.TMDB_API_KEY, env })
-          );
-            if (r && r.checked > 0) console.log(`[follow] checked=${r.checked} failed=${r.failed}`);
-          } catch (err) {
-            console.error('[follow] watch check failed:', err);
-          }
-
-          try {
-            const r = await withCronLock(env.DB, 'email.digest', HALF_HOUR_LOCK_TTL_MS, () => runEmailDigest(env));
-            if (r && r.users > 0) console.log(`[email] users=${r.users} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
-          } catch (err) {
-            console.error('[email] digest failed:', err);
-          }
-
-          // 即将发售提醒：T-7/T-3/T-1 生成 follow.new_work，复用 dedup 幂等；
-          // 放在 upcoming dispatch 之前，确保本轮同步结果可被提醒复用。
-          try {
-            await withCronLock(env.DB, 'follow.release.reminder', HALF_HOUR_LOCK_TTL_MS, async () => {
-              await dispatchReleaseReminders(env);
-              return { done: true };
-            });
-          } catch (err) {
-            console.error('[release-reminder] cron failed:', err);
-          }
-
-          // 即将发售同步改在 Worker 内完成：GitHub 运行器出口被 Cloudflare 拦截，
-          // 原先 dispatch workflow 的做法只会一直卡在 403 退避。
-          try {
-            await runJavdbUpcomingCron(env);
-          } catch (err) {
-            console.error('[follow-upcoming] cron failed:', err);
-          }
-
-          // JavDB 榜单在 Worker 内抓取：GitHub 运行器机房 IP 会被 Cloudflare 拦截，
-          // Worker 出口实测可直连；内部按东八区时刻分派，非目标时刻直接返回。
-          try {
-            await runJavdbRankingCron(env);
-          } catch (err) {
-            console.error('[javdb-ranking] cron failed:', err);
-          }
-        })()
-      );
-    }
+    // 两条触发器：小时任务固定在 :05；每分钟触发器的任务都按「抖动后的分钟」是否到点决定，
+    // 避免固定时刻请求外部站（JavBus / JavDB）形成明显特征。
     if (event.cron === '* * * * *') {
-      // 每分钟：管理看板手动触发的 JAV 详情补全 + 封面回填「加速」通道 + R2 对象扫描。
+      // 每分钟：管理看板手动触发的 JAV 详情补全 + 封面回填「加速」通道 + R2 对象扫描，
+      // 以及关注检测、邮件摘要、发售提醒与 JavDB 抓取（后四者按抖动后的分钟判定是否到点）。
       // 封面回填的分钟通道只在批量导入时手动打开（cover_backfill_enabled），
       // 日常由每小时 :05 的小时通道兜底：候选集查询要全表比对 cover 快照，
       // 数据收敛后每轮仍固定扫 1.5 万行，按分钟跑纯属空转。
       // R2 扫描是分片任务：受 r2_scan_pages_per_tick 与 next_scan_at 控制，
       // 一轮扫完后 24 小时内每个 tick 只读一次状态行就退出。
-      // 三者串行执行，避免同一分钟同时对源站与 R2 发起多批请求。
+      // 所有任务串行执行，避免同一分钟同时对源站与 R2 发起多批请求。
       ctx.waitUntil(
         (async () => {
           try {
@@ -290,6 +238,52 @@ export default {
             }
           } catch (err) {
             console.error('[r2-scan] cron failed:', err);
+          }
+
+          // 关注检测 / 邮件摘要 / 发售提醒：每个 30 分钟窗口带 ±5 分钟确定性偏移。
+          // 与原来的 */30 触发器相比只改了「哪一分钟执行」，任务内容与顺序不变；
+          // 同一窗口只有一分钟命中，任务跑多久都不会让下一分钟重复触发。
+          if (dueSlot(event.scheduledTime, 30, 'follow-batch', 5)) {
+            try {
+              const r = await withCronLock(env.DB, 'follow.check', HALF_HOUR_LOCK_TTL_MS, () =>
+                runWatchCheck(env.DB, { tmdbApiKey: env.TMDB_API_KEY, env })
+              );
+              if (r && r.checked > 0) console.log(`[follow] checked=${r.checked} failed=${r.failed}`);
+            } catch (err) {
+              console.error('[follow] watch check failed:', err);
+            }
+
+            try {
+              const r = await withCronLock(env.DB, 'email.digest', HALF_HOUR_LOCK_TTL_MS, () => runEmailDigest(env));
+              if (r && r.users > 0) console.log(`[email] users=${r.users} sent=${r.sent} failed=${r.failed} skipped=${r.skipped}`);
+            } catch (err) {
+              console.error('[email] digest failed:', err);
+            }
+
+            // 即将发售提醒：T-7/T-3/T-1 生成 follow.new_work，复用 dedup 幂等；
+            // 放在 upcoming dispatch 之前，确保本轮同步结果可被提醒复用。
+            try {
+              await withCronLock(env.DB, 'follow.release.reminder', HALF_HOUR_LOCK_TTL_MS, async () => {
+                await dispatchReleaseReminders(env);
+                return { done: true };
+              });
+            } catch (err) {
+              console.error('[release-reminder] cron failed:', err);
+            }
+          }
+
+          // JavDB 抓取按触发分钟判定是否到点，时刻带确定性抖动：
+          // 榜单/TOP250 每天一次浮动 ±30 分钟，即将发售每个半小时窗口浮动 ±5 分钟。
+          // 用 scheduledTime 计算，前面任务耗时跨分钟也不会漏掉本轮计划。
+          try {
+            await runJavdbRankingCron(env, event.scheduledTime);
+          } catch (err) {
+            console.error('[javdb-ranking] cron failed:', err);
+          }
+          try {
+            if (dueJavdbUpcomingTick(event.scheduledTime)) await runJavdbUpcomingCron(env);
+          } catch (err) {
+            console.error('[follow-upcoming] cron failed:', err);
           }
         })()
       );
