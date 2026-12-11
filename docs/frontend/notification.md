@@ -1,8 +1,8 @@
 # 通知组件 (Notification/Toast) 使用文档
 
-> 📖 [返回项目主页](../../README.md) | [版本变更日志](../../docs/CHANGELOG.md) | [配置说明](../../docs/config.md)
+> 📖 [文档索引](../README.md) | [返回项目主页](../../README.md) | [版本变更日志](../CHANGELOG.md) | [配置说明](../config.md)
 
-> 本文档描述的是全局 Toast 轻提示组件，不是站内通知收件箱。统一通知收件箱（社区互动 / 关注动态 / 站点公告）的实现与接口见 [v1.6.0 变更日志](../../docs/CHANGELOG.md)。
+> 本文档描述的是全局 Toast 轻提示组件，不是站内通知收件箱。统一通知收件箱（社区互动 / 关注动态 / 站点公告）的实现与接口见 [版本变更日志](../CHANGELOG.md)。
 
 ## 目录
 
@@ -278,7 +278,7 @@ function ConfigComponent() {
 
 通知组件已在项目多处使用，可参考以下文件：
 
-- [SourceManager.tsx](file:///d:/user/codeseek/frontend/src/pages/dashboard/SourceManager.tsx) - 数据源管理
-- [CategoryManager.tsx](file:///d:/user/codeseek/frontend/src/pages/dashboard/CategoryManager.tsx) - 分类管理
-- [SettingsManager.tsx](file:///d:/user/codeseek/frontend/src/pages/dashboard/SettingsManager.tsx) - 设置页面
-- [MainSearchPage.tsx](file:///d:/user/codeseek/frontend/src/pages/MainSearchPage.tsx) - 搜索页面
+- [SourceManagementPage.tsx](../../frontend/src/components/sources/SourceManagementPage.tsx) - 数据源管理
+- [NotificationsManager.tsx](../../frontend/src/pages/dashboard/NotificationsManager.tsx) - 通知偏好与收件箱
+- [FeedbackModal.tsx](../../frontend/src/components/feedback/FeedbackModal.tsx) - 反馈提交
+- [MyFeedbackPage.tsx](../../frontend/src/pages/dashboard/MyFeedbackPage.tsx) - 我的反馈

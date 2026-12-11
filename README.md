@@ -54,24 +54,18 @@
 
 ## Project Documentation
 
-The project uses a modular documentation system, where each specialized documentation is maintained independently.
-
-### Core Documentation
+All project documentation lives under [`docs/`](docs/README.md), organized by purpose. The table below is the canonical index:
 
 | Document | Description | Link |
 |----------|------|------|
-| **Documentation Index** | Living docs vs. archived audits, plus documentation maintenance conventions | [docs/README.md](docs/README.md) |
+| **Documentation Index** | Folder layout, living docs vs. archived audits, and documentation maintenance conventions | [docs/README.md](docs/README.md) |
 | **Configuration Documentation** | Frontend configuration, backend configuration, environment variables, proxy services, database configuration, role permission configuration | [docs/config.md](docs/config.md) |
 | **Deployment Guide** | Environment requirements, local development, backend deployment, frontend deployment, database configuration, FAQ | [docs/deploy.md](docs/deploy.md) |
 | **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations), v1.6.0 (help center + unified notification inbox + email delivery), v1.7.0 (library-first JAV search + tag recommendations + PWA/mobile + single-Worker deployment), v1.8.0 (multilingual query aliases + entity follows + local library detail cards + D1 read reduction), v1.9.0 (streamlined mobile home + global desktop sidebar + discover pages + library-first clicks), **v1.10.0 (cache-bypassing search refresh + unified error contract + CI gate + layered backend + locale splitting + Web Push + keyword subscriptions)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub Push Guide** | Git operation process, submission specifications, branch management, GitHub Actions automatic deployment configuration | [docs/github_push.md](docs/github_push.md) |
 | **Client Packaging & Signing** | Windows/Android client shells, version numbering rules, Android/Windows signing keys, release flow | [docs/app-packaging.md](docs/app-packaging.md) |
-
-### Frontend Specialized Documentation
-
-| Document | Description | Link |
-|----------|------|------|
-| **Notification Component Documentation** | Toast notification component usage, API documentation, configuration options, and best practices | [frontend/docs/notification.md](frontend/docs/notification.md) |
+| **Toast Notification Component** | Toast component usage, API documentation, configuration options, and best practices | [docs/frontend/notification.md](docs/frontend/notification.md) |
+| **Archived Plans & Audits** | Date-stamped reviews, one-off plans and design prototypes kept for history only | [docs/archive/README.md](docs/archive/README.md) |
 
 ## Project Features
 
@@ -82,7 +76,7 @@ The project uses a modular documentation system, where each specialized document
 - **Anime Search**: Aggregates data from Bangumi, Mikan, and DMHY, including subtitles (nyaa source disabled due to deployment environment restrictions, v1.4.0 adjusted)
 - **Movie Search**: Aggregates metadata from TMDB, YTS, EZTV, and TPB, including seeds and magnets
 - **Comic Search**: Aggregates metadata from MangaDex and MangaUpdates plus 13 search sources
-- **Novel Search**: Aggregates book metadata from Anna's Archive and TXT direct links from Qishu (v1.3.0 new; Qishu now served from qishuxia.com)
+- **Novel Search**: TXT direct links from ZXCS (`zxcs.zip`), Qishu (`qishuxia.com`) and Biquge (`biqugezwx.com`), plus e-book source cards such as Anna's Archive (v1.3.0 new)
 - **Unified Experience**: All five categories are accessible from a single entry, with search results aggregated from multiple sources
 
 #### 2. Modern Technology Architecture
@@ -157,7 +151,7 @@ Cloudflare Email Sending / Mailtrap / Resend / Brevo → Transactional email wit
 | **Anime** | Bangumi / Mikan / ShowRSS | Anime metadata + subtitle groups (nyaa source disabled due to deployment environment restrictions, v1.4.0 adjusted) |
 | **Movie** | TMDB / YTS / EZTV / TPB | Movie/TV series metadata and seed resources |
 | **Comic** | MangaDex / 13 search sources | Comic metadata and resource aggregation |
-| **Novel** | Anna's Archive / Qishu | Book metadata and TXT direct link resources (v1.3.0 new) |
+| **Novel** | ZXCS / Qishu / Biquge / Anna's Archive | TXT direct links from ZXCS, Qishu and Biquge, plus e-book source cards such as Anna's Archive (v1.3.0 new) |
 
 #### JAV Submodes (v1.4.0 new)
 
@@ -246,6 +240,7 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Email Verification Entry**: The notification preferences page can send and verify an email code without leaving the page
 - **Inbox Actions**: All / unread views, mark as read, delete one, clear all read, and an unread badge in the navigation bar
 - **Test Email**: Send a test message from the preferences page (rate limited to once per minute per user)
+- **Quiet Hours & Digest**: Per-user quiet window plus instant / daily / weekly email digest; inbox filtering, release reminders and combined push follow the same preferences
 
 ### 3. Community Features
 
@@ -292,6 +287,7 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Community Review**: Review user-shared search sources
 - **Report Processing**: Process user-reported content
 - **Announcement Management**: Publish, edit, and delete announcements; publishing enqueues announcement emails, and deleting removes pending queue entries (v1.6.0)
+- **Play Platform Management**: Maintain the online playback platforms (name, URL template, order, enabled state) from the admin console instead of hardcoding them in the frontend
 
 #### Email Operations (v1.6.0)
 - **Email Send Logs**: Admin page lists every message with type, status, user, IP, and error details (`GET /api/config/email/logs`)
@@ -308,9 +304,10 @@ Category (large category)        Classification (subcategory)         Source (so
 
 #### Weekly / Monthly Rankings
 - **JavDB Weekly / Monthly**: censored and uncensored rankings, 20 entries per tab
-- **Daily Import**: GitHub Actions imports weekly and monthly snapshots every day
+- **Scheduled Import**: the Worker cron imports weekly and monthly snapshots every day; the JavDB login session is hosted in the admin console and renewed daily
 - **History Retained**: ranked works are never deleted; current tabs only show the latest snapshot
 - **Trending Actresses**: 30-day favorites/search heat plus ranked works, no random sampling
+- **Full Directories**: the complete tag list and actress directory are browsable as paged pages
 
 #### Smart Recommendation
 - **Number Suggestion**: Input keyword to automatically match numbers

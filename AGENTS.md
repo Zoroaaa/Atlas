@@ -72,6 +72,7 @@ npm run deploy --workspace=backend
 | `packages/shared` | 前后端共享类型、schema、校验常量 | 改这里等于改契约，必须前后端同时验证 |
 | `database/migrations` | D1 幂等结构迁移，部署时自动执行 | 编号只增不改；已应用文件禁止修改 |
 | `database/seeds` | 默认业务数据（配置 / 搜索源 / 分类 / 标签 / 邮件模板） | 仅全新环境手动执行，部署流程禁止自动执行 |
+| `docs` | 项目文档统一入口：索引、配置、部署、发布、打包、前端专项与历史归档 | 结构固定为根目录常青文档 / `frontend/` 专项 / `archive/` 历史；不另建平行文档目录 |
 
 ## 4. 架构约定
 
@@ -217,7 +218,37 @@ await invalidateSourceCache(sourceId);
 
 守卫测试 `frontend/src/pages/help/__tests__/helpContent.test.ts` 会校验章节集合与三语完整性；新增章节时它先失败属于预期，补齐文案后通过。
 
-## 8. 测试与验收
+## 8. 项目文档同步（强制）
+
+项目文档随代码实时更新，不允许「先上功能、文档后补」。所有项目文档统一放在 `docs/`，按定位维护：
+
+| 文档 | 定位 | 何时更新 |
+| --- | --- | --- |
+| `README.md` / `README.zh-CN.md` | 面向使用者：功能清单、数据源、快速开始 | 用户可见功能、入口、数据源或部署步骤变化时；两份必须同改 |
+| `docs/README.md` | 文档索引与维护约定 | 新增、移动、归档文档时 |
+| `docs/config.md` | 配置分层与配置项 | 新增配置项、调整默认值时 |
+| `docs/deploy.md` | 部署、迁移、Cron 与故障排查 | 部署流程或基础设施变化时 |
+| `docs/github_push.md` | Git 流程、CI 与发布 | 发布流程或 CI 变化时 |
+| `docs/app-packaging.md` | 客户端壳、版本号与签名 | 客户端打包或版本算法变化时 |
+| `docs/CHANGELOG.md` | 版本变更记录 | 每次发版，不按单次提交追加 |
+| `docs/frontend/**` | 前端组件级专项文档 | 对应组件 API / 用法变化时 |
+| `docs/archive/**` | 带日期的一次性方案、审计与原型 | 方案完成或结论过期后归档，只作历史参考 |
+
+### 8.1 硬约束
+
+- 仓库根目录只允许 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`LICENSE`；其余文档一律放 `docs/` 对应子目录，禁止在 `frontend/`、`mobile/`、`desktop/` 下另建文档目录，禁止根目录新增散落 `.md`。
+- 文档与代码不一致时以代码为准，必须在同一次改动内修正文档，不能只改代码。
+- 影响用户判断的数值（上限、频率、分页、周期、默认值）与数据源清单变化时，README、帮助中心与 docs 同步更新。
+- 一次性方案（审计、重构计划、原型）实施完成后移入 `docs/archive/`，并在 `docs/README.md` 与 `docs/archive/README.md` 登记。
+
+### 8.2 自检顺序
+
+1. 用户会看到什么不同？→ 更新 `/help`（第 7 节）与双 README。
+2. 配置、部署、CI 是否变化？→ 更新 `docs/config.md`、`docs/deploy.md`、`docs/github_push.md`。
+3. 是否一次性方案？→ 归档到 `docs/archive/` 并登记。
+4. `docs/README.md` 索引是否与实际文件一致？
+
+## 9. 测试与验收
 
 - 修改前端 / 后端后至少运行对应的 `typecheck` 与 `lint`。
 - 涉及接口、状态、缓存、权限、搜索链路的改动，补充或更新测试，并运行相关测试文件。
@@ -225,14 +256,14 @@ await invalidateSourceCache(sourceId);
 - 提交前运行完整验证：前后端 `typecheck` / `lint`、前端 `build`、相关 `test`。
 - 不允许删除、跳过或弱化测试来让流程通过；测试失败先定位根因。
 
-## 9. Git 工作流
+## 10. Git 工作流
 
 - 用户未明确要求时，不执行 `git commit`、`git push`、分支操作。
 - 一个任务全部完成并经用户确认后，再做一条提交并统一推送；不要中途提交、拆分提交。
 - 提交信息说明「为什么改」，一个提交只表达一个目的。
 - 需要强推时只能使用 `--force-with-lease`，禁止 `--force`。
 
-## 10. 边界与禁止事项
+## 11. 边界与禁止事项
 
 - 不修改 `node_modules/`、`dist/`、`.wrangler/`、构建产物与缓存目录。
 - 不读取、不写入、不提交任何密钥：`.dev.vars`、`.env*`、token、证书。
@@ -241,10 +272,10 @@ await invalidateSourceCache(sourceId);
 - 不顺手重构、不扩项、不修与当前任务无关的问题；发现风险先报告。
 - 不提交调试代码、临时日志、`.tmp` / `.screenshots` 等本地产物。
 
-## 11. 常见坑
+## 12. 常见坑
 
 - 子目录单独 `npm install` 会让 `@codeseek/shared` 解析失败；依赖统一在根目录安装。
 - Worker 部署前未构建 `frontend/dist`，线上静态资源会缺失或停留在旧版本。
-- D1 迁移编号已排到 `0011`，新增迁移必须续编号；禁止改动已应用迁移，否则 `d1_migrations` 与实际结构不一致。
+- D1 迁移编号以 `database/migrations/` 实际文件为准（当前已到 `0018`），新增迁移必须续编号；禁止改动已应用迁移，否则 `d1_migrations` 与实际结构不一致。
 - 修改搜索源开关、缓存键、推荐数量等常量的同时，要同步升级对应缓存 key 版本，否则旧缓存会返回旧结果。
 - Service Worker 缓存规则必须排除系统配置与管理后台接口，避免配置修改后仍显示旧值。
