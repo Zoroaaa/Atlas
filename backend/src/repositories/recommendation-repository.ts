@@ -174,17 +174,22 @@ export async function findJavCandidatesBySeeds(
   if (ftsClauses.length === 0) return [];
 
   try {
+    // INDEXED BY 不能删：不加时 SQLite 以 FTS 为驱动表，必须把全部命中行回表后
+    // 再整体排序（生产实测单次读约 3 万行），LIMIT 无法提前终止；强制走
+    // idx_data_records_jav_recent 后按 last_updated_at 倒序扫描，取满 limit 即停。
+    // 两者结果集一致，索引的 WHERE 条件必须与下面过滤条件保持逐字一致。
     const ftsRows = await db
       .prepare(
         `SELECT r.id, r.code, r.title, r.cover, r.actors, r.tags, r.publisher,
-                r.release_date, r.rating, r.content_data, r.last_updated_at
-         FROM data_records_fts f
-         JOIN data_records r ON r.rowid = f.rowid
-         WHERE data_records_fts MATCH ?
-           AND r.record_type = 'jav'
+                r.release_date, r.rating, r.last_updated_at
+         FROM data_records r INDEXED BY idx_data_records_jav_recent
+         WHERE r.record_type = 'jav'
            AND r.status = 'active'
            AND r.detail_completed = 1
            AND r.code IS NOT NULL
+           AND r.rowid IN (
+             SELECT rowid FROM data_records_fts WHERE data_records_fts MATCH ?
+           )
          ORDER BY r.last_updated_at DESC
          LIMIT ?`
       )

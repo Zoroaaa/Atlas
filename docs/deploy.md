@@ -178,6 +178,14 @@ npm run db:seed --workspace=backend
 | `0009_jav_meta_auto_due_index.sql` | JAV 自动补全到期索引 |
 | `0010_data_records_fts5.sql` | 本地库 FTS5 全文搜索 |
 | `0011_push_and_content_subscriptions.sql` | Web Push 订阅表与关键词订阅表 |
+| `0012_favorite_groups.sql` | 收藏分组与收藏归属表 |
+| `0013_notification_quiet_hours.sql` | 通知静默时段与摘要频率字段 |
+| `0014_follow_release_marks.sql` | 即将发售提醒的按用户去重标记 |
+| `0015_javdb_session.sql` | JavDB 网页会话（加密 Cookie） |
+| `0016_javdb_sync_log.sql` | JavDB 同步执行日志 |
+| `0017_javdb_session_notice.sql` | JavDB 登录过期提醒时间 |
+| `0018_play_platforms.sql` | 在线播放平台（系统 / 个人两层） |
+| `0019_jav_reco_candidate_index.sql` | 推荐候选召回的部分索引 |
 
 - 部署流程（`npm run deploy` 与 Actions）自动执行迁移，且迁移先于代码部署；新代码可以依赖新增字段 / 索引。
 - 新增结构变更：在 `database/migrations/` 追加编号文件；已应用的文件只增不改，否则 `d1_migrations` 与实际结构会不一致。
