@@ -6,6 +6,9 @@
  * 统计信息还会随数据增长失真，所以需要周期性重跑，而不是只依赖一次性手工执行。
  *
  * 这里只做运维语句，不承载业务读写。
+ *
+ * 约束：调用方必须等待返回的 Promise（scheduled 直接返回，不要放进 ctx.waitUntil），
+ * 否则任务在调用结束后 30 秒会被取消，写不回 db_analyze_at，到期后每个整点重复重试。
  */
 import type { D1Database } from '@cloudflare/workers-types';
 
@@ -14,8 +17,8 @@ const LAST_ANALYZE_KEY = 'db_analyze_at';
 /** 7 天一轮：ANALYZE 要扫全表并写 sqlite_stat1，频率再高只是白烧写入额度 */
 const ANALYZE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 /**
- * 逐表执行，避免单条 `ANALYZE`（全库）在 341MB 的库上触发 D1 语句超时。
- * 只覆盖当前有慢查询的表；新增热点表时同步加到这里和 19_analyze.sql。
+ * 逐表执行，避免单条 `ANALYZE`（全库）触发 D1 语句超时。
+ * 只覆盖当前有慢查询的表；新增热点表时同步加到这里。
  */
 const ANALYZE_TABLES = [
   'data_records',

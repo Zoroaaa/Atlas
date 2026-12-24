@@ -198,7 +198,7 @@ export default {
     }
     return app.fetch(request, env, ctx);
   },
-  scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     // 两条触发器：小时任务固定在 :05；每分钟触发器的任务都按「抖动后的分钟」是否到点决定，
     // 避免固定时刻请求外部站（JavBus / JavDB）形成明显特征。
     if (event.cron === '* * * * *') {
@@ -330,18 +330,18 @@ export default {
       // 过期未兑换的 OAuth 票据（正常 5 分钟过期，异常中断时靠这里兜底）
       ctx.waitUntil(deleteExpiredOAuthLoginCodes(env.DB, Date.now()));
       // 每 7 天刷新一次查询优化器统计：未到周期时只读一行 system_config 就返回，
-      // 到期才逐表 ANALYZE（原因见 services/db-maintenance.ts）
-      ctx.waitUntil(
-        runPeriodicAnalyze(env.DB)
-          .then((r) => {
-            if (r.ran) {
-              console.log(
-                `[db-maintenance] analyze tables=${r.tables}${r.fallback ? ` fallback=${r.fallback}` : ''}`
-              );
-            }
-          })
-          .catch((err) => console.error('[db-maintenance] analyze failed:', err))
-      );
+      // 到期才逐表 ANALYZE（原因见 services/db-maintenance.ts）。
+      // 必须把 Promise 交给 scheduled 返回值等待：ctx.waitUntil 的任务在调用结束后
+      // 超过 30 秒会被取消，多个大表 ANALYZE 跑不完就永远写不回执行时间，从而每个整点重试。
+      const analyzeTask = runPeriodicAnalyze(env.DB)
+        .then((r) => {
+          if (r.ran) {
+            console.log(
+              `[db-maintenance] analyze tables=${r.tables}${r.fallback ? ` fallback=${r.fallback}` : ''}`
+            );
+          }
+        })
+        .catch((err) => console.error('[db-maintenance] analyze failed:', err));
       ctx.waitUntil(
         withCronLock(env.DB, 'data.retention', HOURLY_LOCK_TTL_MS, () => runDataRetention(env.DB))
           .then((r) => {
@@ -405,6 +405,8 @@ export default {
             .catch((err) => console.error('[r2-reclaim] cron failed:', err))
         );
       }
+      // 唯一的返回值：让本轮 cron 在 15 分钟墙钟上限内等 ANALYZE 跑完
+      return analyzeTask;
     }
   },
 };
