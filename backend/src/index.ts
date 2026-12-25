@@ -337,7 +337,7 @@ export default {
         .then((r) => {
           if (r.ran) {
             console.log(
-              `[db-maintenance] analyze tables=${r.tables}${r.fallback ? ` fallback=${r.fallback}` : ''}`
+              `[db-maintenance] analyze tables=${r.tables}${r.remaining ? ` remaining=${r.remaining}` : ''}${r.fallback ? ` fallback=${r.fallback}` : ''}`
             );
           }
         })
