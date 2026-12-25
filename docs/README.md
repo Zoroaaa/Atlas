@@ -9,7 +9,8 @@ docs/
 ├── README.md            # 本索引与维护约定
 ├── CHANGELOG.md         # 版本变更记录
 ├── config.md            # 配置说明
-├── deploy.md            # 部署与运维
+├── deploy.md            # 部署与运维（Cloudflare Workers）
+├── node-deploy.md       # 单机 Docker 部署（Node 运行时 / SQLite / 本地封面）
 ├── github_push.md       # Git 流程与发布
 ├── app-packaging.md     # 客户端打包与签名
 ├── frontend/            # 前端组件级专项文档
@@ -25,6 +26,7 @@ docs/
 | [AGENTS.md](../AGENTS.md) | 面向 AI agent 与开发者的协作规范（架构、注释、帮助中心、文档同步） | 规范本身变化时 |
 | [config.md](./config.md) | 配置分层：`wrangler.toml` 变量、Secrets（含 VAPID）、D1 运行时配置、邮件服务商与权限 | 新增配置项、调整默认值时 |
 | [deploy.md](./deploy.md) | 从零部署：Cloudflare 资源、迁移与种子、Workers Builds、Cron、验收与故障排查 | 部署流程、迁移编号、Cron 变化时 |
+| [node-deploy.md](./node-deploy.md) | 单机 Linux + Docker 部署：Node 运行时、SQLite、封面本地/S3 驱动、进程内 Cron、Nginx 与备份 | Node 运行时、单机部署配置或目录变化时 |
 | [github_push.md](./github_push.md) | Git 提交流程、分支约定、版本发布步骤、CI 与部署方式 | 发布流程或 CI 变化时 |
 | [app-packaging.md](./app-packaging.md) | Windows / Android / iOS 客户端壳、版本号规则、签名与发版 | 客户端壳或版本算法变化时 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更记录，最新版本在最上方 | 每次发版，不按单次提交追加 |

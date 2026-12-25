@@ -56,6 +56,7 @@
 | **文档索引** | 目录结构、常青文档与历史归档的划分，以及文档维护约定 | [docs/README.md](docs/README.md) |
 | **配置说明文档** | 前端配置、后端配置、环境变量、代理服务、数据库配置、角色权限配置 | [docs/config.md](docs/config.md) |
 | **部署指南文档** | 环境要求、本地开发、后端部署、前端部署、数据库配置、常见问题解答 | [docs/deploy.md](docs/deploy.md) |
+| **单机 Docker 部署** | 单台 Linux 服务器：Node 运行时、SQLite、本地/S3 封面存储、进程内定时任务、Nginx 静态托管与备份 | [docs/node-deploy.md](docs/node-deploy.md) |
 | **版本变更日志** | 完整的版本变更记录：v1.0.0（首个公开发布）、v1.1.0（动漫&影视搜索+架构升级）、v1.2.0（漫画搜索+架构优化）、v1.3.0（小说搜索+聚合视图+观测体系）、v1.4.0（JAV 女优搜索+数据存储管理+社区完善）、v1.5.0（一体化工作台+三语国际化+榜单与推荐）、v1.6.0（帮助中心+统一通知收件箱+邮件投递）、v1.7.0（本地库优先+JAV推荐标签+PWA/移动端+单 Worker 部署）、v1.8.0（跨语言查询别名+实体关注+本地库详情卡+D1 读取治理）、v1.9.0（移动端首页精简+PC 全局侧栏+发现页面化+本地库优先点击）、**v1.10.0（搜索刷新绕过缓存+统一错误契约+CI 门禁+后端分层+语言包拆分+Web Push+关键词订阅）** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub 推送指南** | Git 操作流程、提交规范、分支管理、GitHub Actions 自动部署配置 | [docs/github_push.md](docs/github_push.md) |
 | **客户端打包与签名** | Windows/Android 客户端壳、版本号规则、签名密钥与发版流程 | [docs/app-packaging.md](docs/app-packaging.md) |
@@ -394,6 +395,20 @@ npm run dev --workspace=frontend
 npm run build --workspace=frontend
 npm run deploy --workspace=backend
 ```
+
+### 单机 Docker 部署（可选）
+
+除 Cloudflare Workers 外，也可以在一台 Linux 服务器上用 Docker 运行（保留 Workers 部署能力，两条路径并存）：
+
+```bash
+cp .env.example .env        # 填写 JWT_SECRET、站点地址等
+docker compose build
+docker compose up -d
+# 仅全新环境首次执行默认数据种子
+docker compose exec app node --disable-warning=ExperimentalWarning /app/backend/scripts/seed.mjs
+```
+
+Nginx 托管前端静态资源并直出 `/media` 本地封面，Node 进程承载 API、代理与进程内 Cron，数据落在本地 SQLite（WAL）。详见 [单机 Docker 部署文档](docs/node-deploy.md)。
 
 [查看详细部署指南](docs/deploy.md)
 [查看配置说明](docs/config.md)

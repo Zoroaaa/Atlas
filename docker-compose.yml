@@ -1,0 +1,62 @@
+# Atlas 单机 Docker 部署：Nginx 负责前端静态资源与 /media 封面直出，Node 容器负责 API、代理与定时任务。
+# 使用前：cp .env.example .env 并按注释填写域名与密钥。
+x-atlas-build: &atlas-build
+  context: .
+  args:
+    VITE_PROXY_SERVER: ${VITE_PROXY_SERVER:-/proxy}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  app:
+    build:
+      <<: *atlas-build
+      target: runtime
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # 容器内固定路径，数据卷统一挂在 /data
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      DATABASE_PATH: /data/atlas.sqlite3
+      MEDIA_LOCAL_DIR: /data/media
+      STATIC_DIR: /app/frontend/dist
+    volumes:
+      - atlas_data:/data
+    expose:
+      - "8787"
+    healthcheck:
+      test: ["CMD", "node", "/app/backend/scripts/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *default-logging
+
+  nginx:
+    build:
+      <<: *atlas-build
+      target: nginx
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      # 只读挂载数据卷，/media/ 由 Nginx 直接读取本地封面目录
+      - atlas_data:/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *default-logging
+
+volumes:
+  atlas_data:

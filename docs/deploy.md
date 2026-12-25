@@ -165,7 +165,7 @@ npm run db:seed:local --workspace=backend
 npm run db:seed --workspace=backend
 ```
 
-| 迁移文件 | 内容 |
+| 迁移文件 | 内容 |\n
 |---|---|
 | `0001_core.sql` | 角色、用户、会话、收藏、搜索历史、行为日志、系统配置 |
 | `0002_search_sources.sql` | 搜索大类、分类、搜索源、用户源配置、状态缓存（owner_id 归属模型） |
@@ -433,3 +433,11 @@ SPA 回退**只能**由 `wrangler.toml` 的 `not_found_handling = "single-page-a
 ### Q9: cron 不执行
 
 面板 Triggers 是否为空（未部署成功时不会注册）；`25_cron_locks` 是否缺失（任务会因取不到租约而跳过）；`* * * * *` 与免费计划上限（5 个）是否冲突。
+
+---
+
+## 十四、单机 Docker 部署（Node 运行时）
+
+需要部署到单台 Linux 服务器（不使用 Cloudflare）时，使用仓库根目录的 `Dockerfile`、`docker-compose.yml` 与 `deploy/nginx/atlas.conf`：Nginx 提供前端静态资源与 `/media` 封面直出，Node 进程承载 `/api`、`/proxy` 与进程内 Cron，数据库为本地 SQLite（WAL），封面默认落本地目录并可选 S3 兼容驱动。
+
+该形态与 Workers 部署并存，不修改 `wrangler.toml`、部署流水线或 Cron 逻辑。完整步骤、环境变量、存储驱动、备份与排查见 [node-deploy.md](./node-deploy.md)。

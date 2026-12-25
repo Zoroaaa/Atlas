@@ -51,11 +51,14 @@ export const SIDEBAR_CONFIG = {
 /* ==================== 代理配置 ==================== */
 
 /**
- * 站内代理地址 — 生产走独立子域，隔离被代理页面与主站 localStorage；
+ * 站内代理地址 — 生产默认走独立子域，隔离被代理页面与主站 localStorage；
+ * 自托管构建可通过 VITE_PROXY_SERVER 覆盖（如同一域 /proxy）；
  * 本地开发走同源 /proxy（Vite 转发到 wrangler），仅用于调试。
  */
 export const PROXY_CONFIG = {
-  PROXY_SERVER: import.meta.env.DEV ? '/proxy' : 'https://proxy.atlas.wort.uk/proxy',
+  PROXY_SERVER: import.meta.env.DEV
+    ? '/proxy'
+    : (import.meta.env.VITE_PROXY_SERVER || 'https://proxy.atlas.wort.uk/proxy'),
   DEFAULT_ENABLED: true,
   VERSION: '2.2.0',
   BACKEND_VERSION: '2.0.0',

@@ -61,6 +61,7 @@ All project documentation lives under [`docs/`](docs/README.md), organized by pu
 | **Documentation Index** | Folder layout, living docs vs. archived audits, and documentation maintenance conventions | [docs/README.md](docs/README.md) |
 | **Configuration Documentation** | Frontend configuration, backend configuration, environment variables, proxy services, database configuration, role permission configuration | [docs/config.md](docs/config.md) |
 | **Deployment Guide** | Environment requirements, local development, backend deployment, frontend deployment, database configuration, FAQ | [docs/deploy.md](docs/deploy.md) |
+| **Single-Server Docker Deployment** | One Linux server: Node runtime, SQLite, local/S3 cover storage, in-process cron, Nginx static hosting and backups | [docs/node-deploy.md](docs/node-deploy.md) |
 | **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations), v1.6.0 (help center + unified notification inbox + email delivery), v1.7.0 (library-first JAV search + tag recommendations + PWA/mobile + single-Worker deployment), v1.8.0 (multilingual query aliases + entity follows + local library detail cards + D1 read reduction), v1.9.0 (streamlined mobile home + global desktop sidebar + discover pages + library-first clicks), **v1.10.0 (cache-bypassing search refresh + unified error contract + CI gate + layered backend + locale splitting + Web Push + keyword subscriptions)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub Push Guide** | Git operation process, submission specifications, branch management, GitHub Actions automatic deployment configuration | [docs/github_push.md](docs/github_push.md) |
 | **Client Packaging & Signing** | Windows/Android client shells, version numbering rules, Android/Windows signing keys, release flow | [docs/app-packaging.md](docs/app-packaging.md) |
@@ -394,6 +395,20 @@ npm run dev --workspace=frontend
 npm run build --workspace=frontend
 npm run deploy --workspace=backend
 ```
+
+### Single-Server Docker Deployment (Optional)
+
+Besides Cloudflare Workers, Atlas can run on a single Linux server with Docker (the Workers deployment path is kept intact and both coexist):
+
+```bash
+cp .env.example .env        # set JWT_SECRET, site URLs, etc.
+docker compose build
+docker compose up -d
+# Only for a brand-new environment: import default business data
+docker compose exec app node --disable-warning=ExperimentalWarning /app/backend/scripts/seed.mjs
+```
+
+Nginx serves the built frontend and `/media` local covers directly; Node handles the API, proxy and in-process cron; data lives in local SQLite (WAL). See the [Single-Server Docker Deployment guide](docs/node-deploy.md).
 
 [See Detailed Deployment Guide](docs/deploy.md)
 [See Configuration Instructions](docs/config.md)

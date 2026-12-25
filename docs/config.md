@@ -1,7 +1,7 @@
 # 配置说明
 
 > 适用版本：v1.10.0+
-> 配置分为三层：`backend/wrangler.toml` 的 `[vars]`（非敏感部署配置）、Cloudflare Secrets（敏感凭据）、D1 `system_config`（运行时动态配置）
+> Workers 形态分为三层：`backend/wrangler.toml` 的 `[vars]`（非敏感部署配置）、Cloudflare Secrets（敏感凭据）、D1 `system_config`（运行时动态配置）；单机 Docker 形态改为 `.env` 注入进程环境变量，见第十三节
 
 ---
 
@@ -10,7 +10,8 @@
 | 层级 | 位置 | 适用场景 | 修改后是否需要重新部署 |
 |------|------|----------|------------------------|
 | 部署配置 | `backend/wrangler.toml` → `[vars]` | 站点地址、发件人、功能默认值 | 是 |
-| 敏感凭据 | `wrangler secret put` / 本地 `backend/.dev.vars` | JWT、OAuth、邮件 API Key | 是（Secrets 即时生效） |
+| 敏感凭据（Workers） | `wrangler secret put` / 本地 `backend/.dev.vars` | JWT、OAuth、邮件 API Key | 是（Secrets 即时生效） |
+| Node 运行配置 | `.env`（单机 Docker）/ 进程环境变量 | 同上 + SQLite 路径、封面驱动、调度与静态目录 | 重启容器 |
 | 运行时配置 | D1 `system_config` 表 | 注册开关、社区开关、限流与保留策略 | 否，管理后台即时生效 |
 | 代码常量 | `backend/src/constants.ts` | CORS 白名单、上限、缓存 TTL | 是 |
 
@@ -336,7 +337,28 @@ resolve: {
 
 ---
 
-## 十三、配置验证
+## 十三、单机 Docker 部署配置（Node 运行时）
+
+使用仓库根 Dockerfile / docker-compose 部署时，配置来源由 Workers 的 `[vars]` + Secrets 改为容器环境变量（`.env` 注入，模板见 [`.env.example`](../.env.example)）；业务配置名与 Secrets 保持一致。除上面各节已有变量外，Node 运行时额外使用：
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `DATABASE_PATH` | `data/atlas.sqlite3`（容器内 `/data/atlas.sqlite3`） | 本地 SQLite 文件路径 |
+| `MEDIA_STORAGE_DRIVER` | `local` | 封面存储驱动：`local` 或 `s3` |
+| `MEDIA_LOCAL_DIR` | `data/media`（容器内 `/data/media`） | 本地驱动根目录；Nginx 以 `/media/` 直出 |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_FORCE_PATH_STYLE` | 无 | `MEDIA_STORAGE_DRIVER=s3` 时的连接配置 |
+| `MEDIA_PUBLIC_BASE` | 空 | 封面公网前缀；设为 `http(s)://<域名>/media` 时封面接口 302 到 Nginx 直出 |
+| `PORT` / `HOST` | `8787` / `0.0.0.0` | Node HTTP 监听地址 |
+| `STATIC_DIR` | 空（镜像内 `/app/frontend/dist`） | 可选：由 Node 直接托管前端静态资源与 SPA 回退 |
+| `SCHEDULER_ENABLED` | `true` | 进程内 Cron 开关；多进程通过 `cron_locks` 租约互斥 |
+| `AUTO_MIGRATE` | `true` | 启动时自动应用 `database/migrations` |
+| `VITE_PROXY_SERVER` | 构建参数默认 `/proxy` | 前端站内代理地址，自托管用同源 `/proxy` |
+
+完整部署说明见 [node-deploy.md](./node-deploy.md)。
+
+---
+
+## 十四、配置验证
 
 ```bash
 # 版本与公开站点配置（appVersion / siteName / allowRegistration / communityEnabled）

@@ -1,0 +1,28 @@
+# 依赖与构建产物由镜像内重新生成
+node_modules
+**/node_modules
+frontend/dist
+backend/dist
+**/*.tsbuildinfo
+
+# 本地数据与密钥不进构建上下文
+data
+.tmp
+.screenshots
+.wrangler
+.dev.vars
+.env
+.env.*
+!.env.example
+.secrets
+
+# 版本库与非运行所需目录
+.git
+.github
+.trae
+.workbuddy
+.idea
+.vscode
+desktop
+mobile
+docs
