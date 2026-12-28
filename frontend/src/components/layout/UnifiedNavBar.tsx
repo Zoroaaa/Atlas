@@ -27,6 +27,7 @@ import { UserAccountMenu } from './UserAccountMenu';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { SEARCH_TABS, PINNED_TABS } from '@/config/tabs';
 import { useIsDesktop } from '@/hooks';
+import { useScrollLock } from '@/hooks/useScrollLock';
 import { useTranslation } from 'react-i18next';
 
 // ── 类型定义 ─────────────────────────────────────
@@ -154,19 +155,15 @@ export const UnifiedNavBar: React.FC<UnifiedNavBarProps> = memo(({
     [onTabChange]
   );
 
-  // 移动端“更多”抽屉：Esc 关闭并锁定背景滚动
+  // 移动端“更多”抽屉：Esc 关闭；背景滚动由全局滚动锁统一管理
+  useScrollLock(isMoreOpen);
   useEffect(() => {
     if (!isMoreOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIsMoreOpen(false);
     };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isMoreOpen]);
 
   return (

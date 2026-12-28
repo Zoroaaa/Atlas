@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { registerBackHandler } from '@/utils/backStack';
+import { useScrollLock } from '@/hooks/useScrollLock';
 
 interface ImageLightboxProps {
   src: string;
@@ -51,9 +52,10 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
     setTranslate({ x: 0, y: 0 });
   }, [src]);
 
+  // 灯箱挂载即打开，滚动锁随组件卸载释放
+  useScrollLock(true);
+
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -63,7 +65,6 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       unregister();
-      document.body.style.overflow = previousOverflow;
     };
   }, [onClose]);
 

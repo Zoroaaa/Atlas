@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Pagination } from '@/components/workbench';
 import { useUnreadCount, useNotificationInbox, useMarkNotificationsRead } from '@/hooks';
+import { useScrollLock } from '@/hooks/useScrollLock';
 import type { NotificationItem } from '@/types';
 import { registerBackHandler } from '@/utils/backStack';
 import { describeNotification, notificationTargetPath } from './notificationView';
@@ -62,17 +63,15 @@ export const NotificationBell: React.FC = () => {
   }, [open, isWide]);
 
   // 打开期间锁定背景滚动、支持 Esc / Android 返回键关闭
+  useScrollLock(open);
   useEffect(() => {
     if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
     document.addEventListener('keydown', onKeyDown);
     const unregisterBack = registerBackHandler(() => setOpen(false));
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', onKeyDown);
       unregisterBack();
     };

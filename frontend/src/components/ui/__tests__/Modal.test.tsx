@@ -16,6 +16,30 @@ const Harness = ({ withTitle = true }: { withTitle?: boolean }) => {
   );
 };
 
+/** 收藏详情 → 导演作品列表这类多层弹窗叠加场景 */
+const NestedHarness = () => {
+  const [outerOpen, setOuterOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOuterOpen(true)}>打开外层</button>
+      <Modal isOpen={outerOpen} onClose={() => setOuterOpen(false)} title="外层">
+        <button onClick={() => setInnerOpen(true)}>打开内层</button>
+        <Modal isOpen={innerOpen} onClose={() => setInnerOpen(false)} title="内层">
+          <button
+            onClick={() => {
+              setInnerOpen(false);
+              setOuterOpen(false);
+            }}
+          >
+            同时关闭
+          </button>
+        </Modal>
+      </Modal>
+    </>
+  );
+};
+
 describe('Modal 可访问性', () => {
   it('声明 dialog 语义，并用标题作为可访问名称', async () => {
     render(<Harness />);
@@ -62,5 +86,28 @@ describe('Modal 可访问性', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe('Modal 多层弹窗滚动锁', () => {
+  it('两层叠加同时关闭后恢复 body 滚动', () => {
+    render(<NestedHarness />);
+    fireEvent.click(screen.getByText('打开外层'));
+    fireEvent.click(screen.getByText('打开内层'));
+    expect(document.body.style.overflow).toBe('hidden');
+
+    fireEvent.click(screen.getByText('同时关闭'));
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('两层都未关闭时整树卸载（路由跳转）不残留滚动锁', () => {
+    const { getByText, unmount } = render(<NestedHarness />);
+    fireEvent.click(getByText('打开外层'));
+    fireEvent.click(getByText('打开内层'));
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // 路由切换先卸载父级弹窗，若各层独立回写快照会把 hidden 重新写回 body
+    unmount();
+    expect(document.body.style.overflow).toBe('');
   });
 });

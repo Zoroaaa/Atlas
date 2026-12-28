@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { registerBackHandler } from '@/utils/backStack';
+import { useScrollLock } from '@/hooks/useScrollLock';
 
 interface ModalProps {
   isOpen: boolean;
@@ -65,14 +66,7 @@ export const Modal: React.FC<ModalProps> = ({
     dragYRef.current = 0;
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isOpen]);
+  useScrollLock(isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
