@@ -33,6 +33,7 @@ vi.mock('@/services/api', async (importOriginal) => {
           contentData: {
             actresses: ['女優A'],
             detailUrl: 'https://www.javbus.com/ABP-123',
+            sampleImages: ['/imgs/bigsample/22yb_b_1.jpg'],
             tagLinks: [{ kind: 'tag', name: '巨乳', path: '/genre/2a' }],
           },
           sources: [{ sourceUrl: 'magnet:?xt=urn:btih:abcdef', sourceData: {} }],
@@ -93,6 +94,7 @@ describe('历史/收藏详情卡片：与搜索详情共用标签与演员实现
     );
 
     expect(await screen.findByText('测试标题')).toBeInTheDocument();
+    expect(screen.getByText('预览图')).toBeInTheDocument();
 
     const tag = screen.getByTitle('巨乳');
     expect(tag.className).toContain('text-primary-600');

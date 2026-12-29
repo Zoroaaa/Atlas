@@ -64,6 +64,7 @@ import { coverObjectRef, isAllowedCoverHost, normalizeCoverUrl } from '@/service
 import {
   MAX_COVER_BYTES,
   buildCoverFetchHeaders,
+  cachePreviewImages,
   clearCoverTombstone,
   coverPublicUrl,
   detectImageMime,
@@ -605,8 +606,8 @@ javRoutes.get('/detail', async (c) => {
   const DETAIL_CACHE_TTL = 3600;
   // refresh=1：跳过缓存，强制回源 JavBus，并把新数据同步写回本地库
   const forceRefresh = c.req.query('refresh') === '1';
-  // key 带 v2：字段解析逻辑变更时必须升版，否则仍会命中旧缓存里的空字段
-  const cacheKey = new Request(`https://internal/jav-detail-v2/${code}`);
+  // key 带版本：字段解析逻辑变更时必须升版，否则仍会命中旧缓存里的空字段
+  const cacheKey = new Request(`https://internal/jav-detail-v3/${code}`);
   const cache = caches.default;
 
   if (!forceRefresh) {
@@ -659,6 +660,13 @@ javRoutes.get('/detail', async (c) => {
     } else {
       c.executionCtx.waitUntil(enrichTask);
     }
+
+    // 预览图预热：与封面共用 R2 对象存储，页面请求时可直接命中或由代理懒加载兜底
+    c.executionCtx.waitUntil(
+      cachePreviewImages(c.env, detail.sampleImages).catch((err) =>
+        console.error('[preview-media] warm failed:', err)
+      )
+    );
 
     c.executionCtx.waitUntil(cache.put(cacheKey, newResponse.clone()));
     return newResponse;

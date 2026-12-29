@@ -168,6 +168,8 @@ interface JavDetail {
   publisherLinks?: JavEntityLink[];
   seriesLinks?: JavEntityLink[];
   tagLinks?: JavEntityLink[];
+  /** JavBus 樣品圖像，随详情写入 content_data 供本地库详情复用 */
+  sampleImages?: string[];
   tags: string[];
   actresses: string[];
   detailUrl: string;

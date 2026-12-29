@@ -1,8 +1,9 @@
 /**
- * 封面对象 key 的纯函数规则：只做 URL → R2 key 的确定性计算，不读写数据库、不发请求。
+ * 图片对象 key 的纯函数规则：只做 URL → R2 key 的确定性计算，不读写数据库、不发请求。
  *
- * 代理接口与后台回填必须共用本文件，否则同一张图会算出两个 key；key 格式为
- * covers/v1/orig/<namespace>/<sha256 前 2 位>/<sha256>，host → namespace 映射只增不改。
+ * 封面与 JavBus 预览图共用本规则，代理接口、后台回填与预览图预热必须共用本文件，
+ * 否则同一张图会算出两个 key；key 格式为 covers/v1/orig/<namespace>/<sha256 前 2 位>/<sha256>，
+ * host → namespace 映射只增不改。
  */
 import { normalizeJavdbCover } from './javdb-cover';
 
@@ -58,6 +59,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'img.biqugezwx.com',
   'www.minnano-av.com',
   'pics.dmm.co.jp',
+  'awsimgsrc.dmm.co.jp',
   'image.mgstage.com',
 ]);
 
@@ -83,6 +85,7 @@ export function coverNamespaceForHost(hostname: string): CoverNamespace {
     || host === 'jdbstatic.com' || host.endsWith('.jdbstatic.com')
     || host === 'tp.spfcas.com'
     || host === 'pics.dmm.co.jp'
+    || host === 'awsimgsrc.dmm.co.jp'
     || host === 'image.mgstage.com'
   ) return 'jav';
   if (host === 'lain.bgm.tv') return 'anime';

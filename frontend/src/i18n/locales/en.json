@@ -2940,6 +2940,8 @@
       "pullExternalFailed": "Failed to fetch data from JavBus",
       "tagsLabel": "Tags",
       "actressesLabel": "Actresses",
+      "sampleImagesLabel": "Preview images",
+      "sampleImageAlt": "Preview image {{index}}",
       "viewActressWorks": "View works by {{name}}",
       "magnetsHeader": "Magnet links ({{count}})",
       "magnetFooterHint": "Click a name to launch your client · Play to choose a playback method",
@@ -4943,6 +4945,7 @@
         "features": [
           "Basics: release date, duration, director, studio, publisher, series, and tags.",
           "Actresses and follows: click an actress to see her works, or follow her directly.",
+          "Preview images: JavBus sample images are fetched with the detail and shown in a preview section; click any image to enlarge it. The section is hidden when no samples exist.",
           "Magnets: expand the list to copy a link or open WebTor; when none exist, a hint and an external-source entry appear.",
           "Online playback: click “Play online” and choose among JavGuru, MissAV, SupJav, NJAVTV, 123AV, and Jable.",
           "Related recommendations: works recommended by the current title's tags, actresses, and studio.",
@@ -4969,6 +4972,7 @@
           "Renders separately for JAV, anime, movies, manga, and novels, with cover, title, sources, and download resources.",
           "The header has a favorite button that stays visible while long content scrolls.",
           "JAV works include the online playback entry and the related recommendations panel.",
+          "JAV records with preview images show a preview section; click any image to enlarge it. Older records fill in after an “External source” refresh.",
           "With magnets you can copy links or expand the list; without them a clear hint offers “Search” and “Pull external source”.",
           "When no local record exists it reports “No local archive” and offers a jump to search."
         ],

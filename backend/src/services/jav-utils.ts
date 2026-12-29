@@ -118,6 +118,59 @@ export function normalizeJavbusUrl(url: string): string {
   return url;
 }
 
+// ── 样品图（预览图） ─────────────────────────────────────
+
+/** 单条作品最多保留的预览图数量，避免异常页面把详情响应撑大 */
+const MAX_SAMPLE_IMAGES = 20;
+
+function normalizeSampleImageUrl(raw: string | undefined): string | undefined {
+  const value = raw?.trim().replace(/&amp;/g, '&');
+  if (!value) return undefined;
+  const normalized = normalizeJavbusUrl(value);
+  return /^https?:\/\//i.test(normalized) ? normalized : undefined;
+}
+
+/**
+ * 解析详情页「樣品圖像」区域（#sample-waterfall）。
+ *
+ * 优先取 a.sample-box 的 href 原图，缺 href 时回退役缩略图 img src；
+ * 只在区域容器内提取，避免把推荐位或广告图片混进预览图。
+ */
+export function parseJavSampleImages(html: string): string[] {
+  if (!html) return [];
+
+  let section = '';
+  const marker = /id=["']sample-waterfall["']/i.exec(html);
+  if (marker && marker.index !== undefined) {
+    const rest = html.slice(marker.index);
+    // 区域之后的下一个 <h4> 是推荐位标题，截到那里即可覆盖整个样品图容器
+    const nextHeading = rest.search(/<h4\b/i);
+    section = nextHeading > 0 ? rest.slice(0, nextHeading) : rest.slice(0, 20000);
+  } else {
+    const heading = html.search(/<h4[^>]*>\s*(?:樣品圖像|样品图像)/i);
+    if (heading >= 0) section = html.slice(heading, heading + 20000);
+  }
+  if (!section) return [];
+
+  const images: string[] = [];
+  const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = anchorRe.exec(section)) !== null && images.length < MAX_SAMPLE_IMAGES) {
+    const attrs = match[1];
+    // class 可能带其它样式名（如 sample-box active），只要求包含 sample-box 这个 class
+    if (!/\bclass=["'][^"']*\bsample-box\b/i.test(attrs)) continue;
+    const href = attrs.match(/\bhref=["']([^"']+)["']/i)?.[1];
+    const body = match[2];
+    const imgSrc =
+      body.match(/<img\b[^>]*\bdata-src=["']([^"']+)["']/i)?.[1] ??
+      body.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
+    const url = normalizeSampleImageUrl(href) ?? normalizeSampleImageUrl(imgSrc);
+    if (!url || images.includes(url)) continue;
+    images.push(url);
+  }
+  return images;
+}
+
 // ── JavBus 女优列表 ──────────────────────────────────────
 
 /** JavBus 女优列表项（/actresses 与 /searchstar/ 结构一致） */
@@ -417,7 +470,7 @@ export function normalizeJavbusEntityPath(raw: string): string | undefined {
   }
 }
 
-/** 解析详情页主体信息（标题/封面/演员/标签等） */
+/** 解析详情页主体信息（标题/封面/预览图/演员/标签等） */
 export function parseJavDetail(
   html: string,
   code: string,
@@ -446,6 +499,8 @@ export function parseJavDetail(
   publisherLinks?: JavEntityLink[];
   seriesLinks?: JavEntityLink[];
   tagLinks?: JavEntityLink[];
+  /** 樣品圖像（预览图）原图地址，供详情页展示并缓存到 R2 */
+  sampleImages: string[];
   tags: string[];
   actresses: string[];
   detailUrl: string;
@@ -559,10 +614,13 @@ export function parseJavDetail(
     }
   }
 
+  const sampleImages = parseJavSampleImages(html);
+
   return {
     code, title, cover, releaseDate, duration, publisher, director, maker, series,
     publishers, directors, makers, seriesList,
     directorLinks, makerLinks, publisherLinks, seriesLinks, tagLinks,
+    sampleImages,
     tags, actresses, detailUrl,
   };
 }

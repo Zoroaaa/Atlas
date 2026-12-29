@@ -26,7 +26,7 @@ import { sizeToBytes } from '@/utils/size';
 import { clsx } from 'clsx';
 import { JavEntityWorksPanel } from './JavEntityWorksPanel';
 import { JavRankingHistory } from './JavRankingHistory';
-import { JavActressList, JavPlayOnlineEntry, JavTagButton, JAV_ENTITY_LINK_CLASS } from './JavDetailShared';
+import { JavActressList, JavPlayOnlineEntry, JavPreviewGallery, JavTagButton, JAV_ENTITY_LINK_CLASS } from './JavDetailShared';
 
 const resolveUrl = (relativePath: string, referenceUrl: string): string => {
   try {
@@ -675,6 +675,8 @@ export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, 
               <JavActressList actresses={detail.actresses} onActressClick={onActressClick} />
             </div>
           ) : null}
+
+          <JavPreviewGallery images={detail.sampleImages} detailUrl={detail.detailUrl} />
 
           <JavPlayOnlineEntry code={detail.code} />
 

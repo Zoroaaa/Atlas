@@ -24,6 +24,7 @@ import {
 } from '@/services/search-tier';
 import { providerRegistry, type SearchProvider } from '@/services/search-provider';
 import { buildSearchCacheKey, shouldReadSearchCache } from '@/services/search-cache';
+import { cachePreviewImages } from '@/services/media-store';
 
 import { persistDataRecord } from '@/services/data-storage';
 import {
@@ -62,6 +63,16 @@ async function applyHistoryEnrichment(
   if (!enrichment || enrichment.fields.length === 0) return;
   const total = (result as { total?: number }).total ?? 0;
   await enrichSearchHistory(db, historyId, user.userId, enrichment.fields, enrichment.values, total);
+}
+
+/** 提取 JAV 详情里的预览图地址：只有番号详情才带，其他类别返回空数组 */
+function extractJavPreviewImages(result: Record<string, unknown>): string[] {
+  if (result.resultType !== 'jav') return [];
+  const detail = result.detail as { sampleImages?: unknown } | undefined;
+  if (!detail || !Array.isArray(detail.sampleImages)) return [];
+  return detail.sampleImages.filter(
+    (url): url is string => typeof url === 'string' && url.trim() !== ''
+  );
 }
 
 /**
@@ -125,7 +136,7 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
         const SEARCH_CACHE_TTL = 10 * 60;
         // 响应体结构版本：新增字段/改判定逻辑时递增，避免 TTL 内继续返回旧结构。
         // 只在「旧结构会让前端或少字段、或判定结果已变」时递增，不要为了改文案而刷。
-        const SEARCH_CACHE_VERSION = 4;
+        const SEARCH_CACHE_VERSION = 5;
 
         // JAV / Novel 的响应体含「按用户过滤的搜索源列表」（用户启用项 + 用户私有源），
         // 属于用户态数据，必须按用户隔离缓存键，否则不同用户会互相串源列表。
@@ -186,6 +197,16 @@ searchRoutes.post('/', validateBody(schemas.search.search), async (c) => {
             apiKeys: { TMDB_API_KEY: c.env.TMDB_API_KEY ?? '' },
             waitUntil: (task) => c.executionCtx.waitUntil(task),
           })) as unknown as Record<string, unknown>;
+
+          // JAV 预览图预热到 R2：与详情接口同一套键规则，首次查看时不必等待源站
+          const previewImages = extractJavPreviewImages(enrichedData);
+          if (previewImages.length > 0) {
+            c.executionCtx.waitUntil(
+              cachePreviewImages(c.env, previewImages).catch((err) =>
+                console.error('[preview-media] warm failed:', err)
+              )
+            );
+          }
 
           // 增强搜索历史记录（方案 B）：交由 Provider 从结果形态提取增强字段
           if (historyId && userPayload) {

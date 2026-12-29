@@ -50,6 +50,8 @@ export interface JavDetailResult {
   publisherLinks?: JavEntityLink[];
   seriesLinks?: JavEntityLink[];
   tagLinks?: JavEntityLink[];
+  /** JavBus 樣品圖像（预览图） */
+  sampleImages?: string[];
   tags: string[];
   actresses: string[];
   magnets: MagnetItem[];
@@ -181,6 +183,7 @@ export class JavProvider implements SearchProvider {
           publisherLinks: localDetail.publisherLinks,
           seriesLinks: localDetail.seriesLinks,
           tagLinks: localDetail.tagLinks,
+          sampleImages: localDetail.sampleImages,
           tags: localDetail.tags,
           actresses: localDetail.actresses,
           detailUrl: localDetail.detailUrl || `https://www.javbus.com/${code}`,

@@ -33,6 +33,8 @@ export interface LibraryJavDetail {
   publisherLinks?: JavEntityLink[];
   seriesLinks?: JavEntityLink[];
   tagLinks?: JavEntityLink[];
+  /** JavBus 樣品圖像（预览图），老记录无该字段 */
+  sampleImages?: string[];
   tags: string[];
   actresses: string[];
   detailUrl?: string;
@@ -168,6 +170,7 @@ export async function getLibraryJavDetail(db: D1Database, rawCode: string): Prom
       publisherLinks: pickEntityLinks(extra, 'publisherLinks', 'label'),
       seriesLinks: pickEntityLinks(extra, 'seriesLinks', 'series'),
       tagLinks: pickEntityLinks(extra, 'tagLinks', 'tag'),
+      sampleImages: pickStringArray(extra, 'sampleImages'),
       tags: parseList(record.tags),
       actresses: parseList(record.actors),
       detailUrl,

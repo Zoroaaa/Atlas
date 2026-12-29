@@ -116,6 +116,9 @@ describe('enrichDataRecordFromDetail 字段合并', () => {
         publisher: '发行商B',
         directors: ['导演B'],
         makers: ['制作商B'],
+        sampleImages: [
+          'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg',
+        ],
         detailUrl: 'https://www.javbus.com/ABC-123',
       },
       magnets: [MAGNET],
@@ -133,6 +136,37 @@ describe('enrichDataRecordFromDetail 字段合并', () => {
     const content = JSON.parse(String(args[7])) as Record<string, unknown>;
     expect(content.director).toBe('导演B');
     expect(content.maker).toBe('制作商B');
+    expect(content.sampleImages).toEqual([
+      'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg',
+    ]);
+  });
+
+  it('残缺详情不覆盖已有的预览图', async () => {
+    const withSamples = {
+      ...EXISTING_ROW,
+      content_data: JSON.stringify({
+        ...JSON.parse(EXISTING_ROW.content_data),
+        sampleImages: ['https://www.javbus.com/imgs/bigsample/old.jpg'],
+      }),
+    };
+    const { db, writes } = createFakeDb(withSamples);
+
+    await enrichDataRecordFromDetail(db, {
+      detail: {
+        code: 'ABC-123',
+        title: '已有标题',
+        tags: [],
+        actresses: [],
+        detailUrl: 'https://www.javbus.com/ABC-123',
+      },
+      magnets: [MAGNET],
+    });
+
+    const update = writes.find(
+      (write) => write.sql.includes('UPDATE data_records') && write.sql.includes('SET title')
+    );
+    const content = JSON.parse(String(update!.args[7])) as Record<string, unknown>;
+    expect(content.sampleImages).toEqual(['https://www.javbus.com/imgs/bigsample/old.jpg']);
   });
 
   it('新记录仍按详情完整写入', async () => {

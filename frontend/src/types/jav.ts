@@ -271,6 +271,8 @@ export interface JavDetail {
   publisherLinks?: JavEntityLink[];
   seriesLinks?: JavEntityLink[];
   tagLinks?: JavEntityLink[];
+  /** JavBus 樣品圖像（预览图），点击可放大查看 */
+  sampleImages?: string[];
   tags: string[];
   actresses: string[];
   magnets: MagnetItem[];

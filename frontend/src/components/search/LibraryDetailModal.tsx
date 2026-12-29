@@ -22,7 +22,7 @@ import type { LibraryRecord, LibraryRecordSource, LibraryRecordType } from '@/se
 import type { JavEntityKind, JavEntityLink, JavEntityTarget } from '@/types';
 import { JavEntityWorksPanel } from '@/components/jav/JavEntityWorksPanel';
 import { JavRecommendationsPanel } from '@/components/jav/JavRecommendationsPanel';
-import { JavActressList, JavPlayOnlineEntry, JavTagButton, JAV_ENTITY_LINK_CLASS } from '@/components/jav/JavDetailShared';
+import { JavActressList, JavPlayOnlineEntry, JavPreviewGallery, JavTagButton, JAV_ENTITY_LINK_CLASS } from '@/components/jav/JavDetailShared';
 import { normalizeImageUrl } from '@/utils/imageProxy';
 
 /** 本地存档详情封面：始终按原图比例展示（object-contain），移动端铺满整行，PC 端限宽，高度随图片比例自适应 */
@@ -350,6 +350,8 @@ const JavBody: React.FC<{
           <JavActressList actresses={actors} onActressClick={onActressClick} />
         </div>
       ) : null}
+
+      <JavPreviewGallery images={strList(extra.sampleImages)} detailUrl={detailUrl} />
 
       <JavPlayOnlineEntry code={record.code} />
 

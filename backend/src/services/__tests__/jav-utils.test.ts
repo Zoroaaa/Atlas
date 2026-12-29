@@ -5,6 +5,8 @@ import {
   isJavbusVerificationPage,
   isReleasedBeforeMonthsAgo,
   parseActressList,
+  parseJavDetail,
+  parseJavSampleImages,
   parseMagnets,
 } from '../jav-utils';
 
@@ -218,6 +220,45 @@ describe('isReleasedBeforeMonthsAgo（搜索本地优先的 3 个月边界）', 
     expect(isReleasedBeforeMonthsAgo(undefined, 3, now)).toBe(false);
     expect(isReleasedBeforeMonthsAgo('', 3, now)).toBe(false);
     expect(isReleasedBeforeMonthsAgo('2026/08/15', 3, now)).toBe(false);
+  });
+});
+
+describe('parseJavSampleImages（樣品圖像预览图）', () => {
+  const SECTION = `
+    <h4>樣品圖像</h4>
+    <div id="sample-waterfall">
+      <a class="sample-box" href="https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg">
+        <div class="photo-frame"><img src="/pics/sample/c2et_1.jpg" title="1"></div>
+      </a>
+      <a class="sample-box" href="/imgs/bigsample/22yb_b_1.jpg">
+        <div class="photo-frame"><img src="/imgs/sample/22yb_1.jpg" title="2"></div>
+      </a>
+      <a class="sample-box"><div class="photo-frame"><img src="https://pics.dmm.co.jp/digital/video/x/x-1.jpg"></div></a>
+      <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/x/x-1.jpg"><img src="/pics/sample/dup.jpg"></a>
+    </div>
+    <h4>推薦</h4>
+    <a class="sample-box" href="https://example.com/outside.jpg"><img src="https://example.com/outside.jpg"></a>
+  `;
+
+  it('优先取原图 href，缺 href 回退缩略图，并将相对地址转成绝对地址', () => {
+    expect(parseJavSampleImages(SECTION)).toEqual([
+      'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg',
+      'https://www.javbus.com/imgs/bigsample/22yb_b_1.jpg',
+      'https://pics.dmm.co.jp/digital/video/x/x-1.jpg',
+    ]);
+  });
+
+  it('没有样品图区域时返回空数组', () => {
+    expect(parseJavSampleImages('<html><body><h3>无图</h3></body></html>')).toEqual([]);
+  });
+
+  it('详情解析结果包含样品图字段', () => {
+    const detail = parseJavDetail(
+      `<html><body><h3>MIMK-020 标题</h3>${SECTION}</body></html>`,
+      'MIMK-020',
+      'https://www.javbus.com/MIMK-020'
+    );
+    expect(detail.sampleImages).toHaveLength(3);
   });
 });
 

@@ -22,6 +22,8 @@ export interface LibraryJavDetail {
   director?: string;
   maker?: string;
   series?: string;
+  /** JavBus 樣品圖像（预览图） */
+  sampleImages?: string[];
   tags: string[];
   actresses: string[];
   detailUrl?: string;

@@ -5,13 +5,14 @@
  */
 import React, { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
-import { ChevronRight, ExternalLink, Play } from 'lucide-react';
+import { ChevronRight, ExternalLink, Image as ImageIcon, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Chip } from '@/components/workbench';
-import { Modal } from '@/components/ui';
+import { Chip, CountBadge } from '@/components/workbench';
+import { Modal, ProxyImage } from '@/components/ui';
 import { FollowButton } from '@/components/follow/FollowButton';
 import { useMyPlayPlatforms } from '@/hooks';
 import { buildJavPlayUrl } from '@/utils';
+import { getProxyImageUrl } from '@/utils/imageProxy';
 
 /**
  * 导演 / 制作商 / 发行商 / 系列 / 标签共用的实体链接文字样式。
@@ -75,6 +76,66 @@ export const JavActressList: React.FC<{
           <FollowButton name={name} />
         </span>
       ))}
+    </div>
+  );
+};
+
+function toAbsoluteImageUrl(raw: string, detailUrl?: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+  try {
+    const base = detailUrl && /^https?:\/\//i.test(detailUrl) ? detailUrl : 'https://www.javbus.com/';
+    const resolved = new URL(value, base).href;
+    return /^https?:\/\//i.test(resolved) ? resolved : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 预览图栏目（JavBus 樣品圖像）：网格展示并复用 ProxyImage 点击放大。
+ *
+ * 搜索结果详情与本地库详情共用；没有图片时整栏不渲染，避免出现空板块。
+ */
+export const JavPreviewGallery: React.FC<{
+  images?: string[];
+  detailUrl?: string;
+  className?: string;
+}> = ({ images, detailUrl, className }) => {
+  const { t } = useTranslation(['jav']);
+  const urls = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const raw of images ?? []) {
+      if (typeof raw !== 'string') continue;
+      const absolute = toAbsoluteImageUrl(raw, detailUrl);
+      if (!absolute || seen.has(absolute)) continue;
+      seen.add(absolute);
+      list.push(absolute);
+    }
+    return list;
+  }, [images, detailUrl]);
+  if (urls.length === 0) return null;
+
+  return (
+    <div className={className}>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <ImageIcon className="h-3.5 w-3.5 text-surface-400" />
+        <span className="type-micro font-medium text-surface-500">{t('jav:detail.sampleImagesLabel')}</span>
+        <CountBadge>{urls.length}</CountBadge>
+      </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+        {urls.map((url, index) => (
+          <ProxyImage
+            key={url}
+            src={getProxyImageUrl(url)}
+            alt={t('jav:detail.sampleImageAlt', { index: index + 1 })}
+            loading="lazy"
+            className="aspect-[4/3] w-full rounded-lg border border-surface-200/70 bg-surface-100 object-cover dark:border-surface-700/60 dark:bg-surface-800"
+          />
+        ))}
+      </div>
     </div>
   );
 };

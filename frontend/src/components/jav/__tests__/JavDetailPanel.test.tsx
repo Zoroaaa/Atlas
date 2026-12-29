@@ -55,4 +55,20 @@ describe('搜索详情卡片：标签与演员复用共享实现', () => {
     fireEvent.click(actor);
     expect(onActressClick).toHaveBeenCalledWith('女優A');
   });
+
+  it('有样品图时渲染预览图栏目，图片走代理地址', () => {
+    const withSamples: JavDetail = {
+      ...detail,
+      sampleImages: [
+        '/imgs/bigsample/22yb_b_1.jpg',
+        'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg',
+      ],
+    };
+    render(<JavDetailPanel detail={withSamples} status="success" onClose={vi.fn()} />);
+
+    expect(screen.getByText('预览图')).toBeInTheDocument();
+    const images = screen.getAllByRole('button', { name: /预览图 \d+ 查看大图/ });
+    expect(images).toHaveLength(2);
+    expect(images[0]).toHaveAttribute('src', expect.stringContaining('proxy-image'));
+  });
 });

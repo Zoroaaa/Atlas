@@ -1,9 +1,11 @@
 /**
- * 封面 R2 读写与上游抓取辅助
+ * 封面与预览图的 R2 读写及上游抓取辅助
  *
- * 图片代理与后台回填共用，保证 Content-Type 判定、请求头、大小上限一致。
+ * 图片代理、后台封面回填与预览图预热共用，保证 Content-Type 判定、请求头、大小上限一致。
  */
 import type { Env } from '@/types';
+import { mapWithConcurrency } from '@/utils';
+import { coverObjectRef } from './media-key';
 
 /** 单张封面最大 8MB；超过不写入 R2，避免异常大文件占满存储 */
 export const MAX_COVER_BYTES = 8 * 1024 * 1024;
@@ -109,6 +111,8 @@ export function buildCoverFetchHeaders(url: URL): Record<string, string> {
     'tp.spfcas.com': 'https://javdb.com/',
     'www.xqishuta.org': 'https://www.xqishuta.org/',
     'www.minnano-av.com': 'https://www.minnano-av.com/',
+    'pics.dmm.co.jp': 'https://www.dmm.co.jp/',
+    'awsimgsrc.dmm.co.jp': 'https://www.dmm.co.jp/',
   };
   const host = url.hostname;
   const referer = host.endsWith('jdbstatic.com') || host.endsWith('javdb.com')
@@ -155,5 +159,63 @@ export async function putCoverObject(
       srcHost: sourceHost.slice(0, 255),
       storedAt: String(Date.now()),
     },
+  });
+}
+
+// ── 预览图（JavBus 樣品圖像）R2 预热 ─────────────────────
+
+/** 单条详情最多预热的预览图数量，避免异常页面放大后台抓取量 */
+const MAX_PREVIEW_WARM_IMAGES = 20;
+/** 预热并发：给 Worker 出站连接留余量，避免一次详情把源站打出限流 */
+const PREVIEW_WARM_CONCURRENCY = 3;
+
+async function warmPreviewImage(env: Env, url: string): Promise<void> {
+  const bucket = env.MEDIA;
+  if (!bucket) return;
+  const ref = await coverObjectRef(url);
+  if (!ref) return;
+  // 已存在的对象直接跳过：代理命中后会 302 到公开域名，重复下载只会浪费源站请求
+  const existing = await bucket.head(ref.objectKey);
+  if (existing) return;
+
+  const target = new URL(ref.normalizedUrl);
+  const resp = await fetch(ref.normalizedUrl, {
+    headers: buildCoverFetchHeaders(target),
+    signal: AbortSignal.timeout(10000),
+    redirect: 'follow',
+  });
+  if (!resp.ok) return;
+
+  const data = await readBodyWithLimit(resp, MAX_COVER_BYTES);
+  if (!data || data.byteLength === 0) return;
+  const upstreamType = resp.headers.get('content-type')?.split(';')[0].trim() || '';
+  const contentType = upstreamType.startsWith('image/') ? upstreamType : detectImageMime(data);
+  if (!contentType) return;
+
+  await putCoverObject(env, ref.objectKey, data, contentType, target.hostname);
+}
+
+/**
+ * 把预览图写入 R2 缓存（与封面共用 URL→key 规则）。
+ *
+ * 仅作尽力预热：失败不写失败墓碑、不抛错，页面展示时仍由 proxy-image 懒加载兜底。
+ */
+export async function cachePreviewImages(env: Env, urls: string[]): Promise<void> {
+  if (!env.MEDIA) return;
+  const targets = Array.from(
+    new Set(
+      (urls || []).filter(
+        (url): url is string => typeof url === 'string' && url.trim() !== ''
+      )
+    )
+  ).slice(0, MAX_PREVIEW_WARM_IMAGES);
+  if (targets.length === 0) return;
+
+  await mapWithConcurrency(targets, PREVIEW_WARM_CONCURRENCY, async (url) => {
+    try {
+      await warmPreviewImage(env, url);
+    } catch {
+      // 预热只是附加缓存：上游抖动或 R2 写入失败都不影响详情返回与页面兜底加载
+    }
   });
 }
