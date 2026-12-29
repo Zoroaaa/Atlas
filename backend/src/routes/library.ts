@@ -1,6 +1,7 @@
 /**
- * 本地库只读路由：搜索历史 / 收藏点击后直接展示详情卡片，数据全部来自 data_records。
+ * 本地库只读路由：搜索历史 / 收藏点击后直接展示详情卡片，主体数据来自 data_records。
  *
+ * 例外：JAV 记录缺少预览图时会按需回源 JavBus 补齐并写回（仅首次，之后读本地）。
  * 约束：数据本身是全局共享资产（无 user_id），登录要求仅用于防止匿名枚举。
  */
 import { Hono } from 'hono';
@@ -10,6 +11,8 @@ import { authMiddleware } from '@/middleware';
 import { checkIsAdmin } from '@/middleware/auth';
 import { checkRateLimitD1 } from '@/utils/rate-limit';
 import { getLibraryRecord, searchLibraryRecords } from '@/services/library-record';
+import { ensureJavSampleImages } from '@/services/jav-sample-images';
+import { cachePreviewImages } from '@/services/media-store';
 
 export const libraryRoutes = new Hono<{ Bindings: Env }>();
 
@@ -57,6 +60,27 @@ libraryRoutes.get('/record', async (c) => {
 
   try {
     const result = await getLibraryRecord(c.env.DB, { type, code, url, title });
+    // 本地库 JAV 记录缺预览图时按需回源一次并写库：已有图片（或已确认无图）直接读本地
+    const sampleCode = result.record?.code || code;
+    if (
+      result.found
+      && result.record?.recordType === 'jav'
+      && sampleCode
+      && !Array.isArray(result.record.contentData.sampleImages)
+    ) {
+      const images = await ensureJavSampleImages(c.env.DB, sampleCode).catch((err) => {
+        console.error('[library] sample images backfill failed:', err);
+        return undefined;
+      });
+      if (images?.length) {
+        result.record.contentData = { ...result.record.contentData, sampleImages: images };
+        c.executionCtx.waitUntil(
+          cachePreviewImages(c.env, images).catch((err) =>
+            console.error('[preview-media] warm failed:', err)
+          )
+        );
+      }
+    }
     return c.json(success(result));
   } catch (err) {
     console.error('[library] get record error:', err);

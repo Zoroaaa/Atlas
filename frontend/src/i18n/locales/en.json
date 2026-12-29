@@ -4850,7 +4850,7 @@
         "summary": "The JAV category supports code, actress, and title searches, plus details, rankings, recommendations, tags, and the follow feed.",
         "features": [
           "Code search: enter a code to query the work; results show details, magnets, online playback, and sources.",
-          "Local library first: code searches prefer indexed details and magnets and open instantly; use “External source” on the detail card to refresh from JavBus.",
+          "Local library first: code searches prefer indexed details and magnets and open instantly; older local records without preview images are backfilled from JavBus once and saved to the local library. Use “External source” on the detail card to refresh from JavBus.",
           "Actress search: enter an actress name to list her works and follow her directly.",
           "Title search: search by title or keyword; titles in different languages resolve to the same work.",
           "Discover modules: For You, Recently Hot, TOP250, Tags, and Trending actresses.",
@@ -4950,7 +4950,7 @@
           "Online playback: click “Play online” and choose among JavGuru, MissAV, SupJav, NJAVTV, 123AV, and Jable.",
           "Related recommendations: works recommended by the current title's tags, actresses, and studio.",
           "Favorite and share: favorite from the header, share to the community inside the details.",
-          "Local library and external source: indexed works with magnets render from the local library; “External source” refreshes from JavBus and merges only non-empty fields, so existing data is never wiped."
+          "Local library and external source: indexed works with magnets render from the local library, and older local records missing preview images are backfilled from JavBus once and saved locally; “External source” refreshes from JavBus and merges only non-empty fields, so existing data is never wiped."
         ],
         "steps": [
           "Click a code or work in JAV results, notifications, the follow feed, or a community post.",
@@ -4967,12 +4967,12 @@
       },
       "library-detail": {
         "title": "Local library detail card",
-        "summary": "Clicking a work in history, favorites, the follow feed, or Discover opens the local library detail card, which reads indexed data and never contacts external sites.",
+        "summary": "Clicking a work in history, favorites, the follow feed, or Discover opens the local library detail card, which mainly reads indexed data; when a JAV record lacks preview images it fetches them once from JavBus and saves them locally, then reads them locally afterwards.",
         "features": [
           "Renders separately for JAV, anime, movies, manga, and novels, with cover, title, sources, and download resources.",
           "The header has a favorite button that stays visible while long content scrolls.",
           "JAV works include the online playback entry and the related recommendations panel.",
-          "JAV records with preview images show a preview section; click any image to enlarge it. Older records fill in after an “External source” refresh.",
+          "JAV records with preview images show a preview section; click any image to enlarge it. Older records without preview images are backfilled from JavBus on first view and saved locally, then read locally afterwards.",
           "With magnets you can copy links or expand the list; without them a clear hint offers “Search” and “Pull external source”.",
           "When no local record exists it reports “No local archive” and offers a jump to search."
         ],

@@ -24,6 +24,7 @@ import {
 import { fetchActresses, fetchActressWorks, type ActressProfile } from '@/services/actress-search';
 import { resolveActressKeyword, lookupQueryVariants } from '@/services/alias-resolver';
 import { getLibraryJavDetail } from '@/services/library-detail';
+import { ensureJavSampleImages } from '@/services/jav-sample-images';
 import { getCachedJson, putCachedJson } from '@/services/recommendation-utils';
 import {
   listSourcesByCategory,
@@ -158,7 +159,7 @@ export class JavProvider implements SearchProvider {
       console.error('[jav-provider] library lookup failed:', err);
       return null;
     });
-    const localDetail = local?.detail;
+    let localDetail = local?.detail;
 
     const localResult = (): JavSearchResult | null => {
       if (!localDetail) return null;
@@ -207,6 +208,13 @@ export class JavProvider implements SearchProvider {
       && localDetail.magnets.length > 0
       && isReleasedBeforeMonthsAgo(localDetail.releaseDate, 3)
     ) {
+      // 本地旧记录没有预览图时回源补齐一次并写库，之后直接读本地；失败不阻断搜索
+      if (!localDetail.sampleImages?.length) {
+        const sampleImages = await ensureJavSampleImages(ctx.db, localDetail.code || code).catch(
+          () => undefined
+        );
+        if (sampleImages?.length) localDetail = { ...localDetail, sampleImages };
+      }
       return localResult()!;
     }
 
