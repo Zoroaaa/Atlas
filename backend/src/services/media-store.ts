@@ -196,6 +196,31 @@ async function warmPreviewImage(env: Env, url: string): Promise<void> {
 }
 
 /**
+ * 删除预览图的 R2 对象与失败墓碑，让下一次代理请求重新回源取图。
+ *
+ * 手动刷新预览图时调用：旧对象可能缓存了源站的加载占位图，
+ * 不删除的话即使重新解析出同一 URL，代理仍会命中旧缓存而无法更新。
+ */
+export async function invalidatePreviewImages(env: Env, urls: string[]): Promise<void> {
+  const bucket = env.MEDIA;
+  if (!bucket || !Array.isArray(urls) || urls.length === 0) return;
+  const unique = Array.from(new Set(urls.filter((url) => typeof url === 'string' && url.trim() !== '')));
+  const refs = await Promise.all(
+    unique.map((url) => coverObjectRef(url).catch(() => null))
+  );
+  await Promise.all(
+    refs.flatMap((ref) =>
+      ref
+        ? [
+            bucket.delete(ref.objectKey).catch(() => undefined),
+            bucket.delete(coverTombstoneKey(ref.hash)).catch(() => undefined),
+          ]
+        : []
+    )
+  );
+}
+
+/**
  * 把预览图写入 R2 缓存（与封面共用 URL→key 规则）。
  *
  * 仅作尽力预热：失败不写失败墓碑、不抛错，页面展示时仍由 proxy-image 懒加载兜底。

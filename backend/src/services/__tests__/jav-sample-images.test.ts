@@ -128,4 +128,38 @@ describe('ensureJavSampleImages 本地库预览图按需回源', () => {
     expect(images).toBeUndefined();
     expect(writes).toHaveLength(0);
   });
+
+  it('force 刷新时绕过本地已有预览图，重新回源并覆盖写库', async () => {
+    const row = {
+      content_data: JSON.stringify({
+        sampleImages: ['https://www.javbus.com/imgs/loading/old-placeholder.gif'],
+      }),
+    };
+    const { db, writes } = createFakeDb(row);
+    const fetchMock = stubFetch(detailHtml(true));
+
+    const images = await ensureJavSampleImages(db, 'ABC-123', { force: true });
+
+    expect(fetchMock).toHaveBeenCalled();
+    expect(images).toEqual([
+      'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abc00123/abc00123jp-1.jpg',
+      'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abc00123/abc00123jp-2.jpg',
+    ]);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].sql).toContain('json_set');
+    expect(writes[0].args[0]).toBe(JSON.stringify(images));
+  });
+
+  it('force 刷新失败时返回 undefined 且不覆盖本地已有预览图', async () => {
+    const row = {
+      content_data: JSON.stringify({ sampleImages: ['https://awsimgsrc.dmm.co.jp/old.jpg'] }),
+    };
+    const { db, writes } = createFakeDb(row);
+    stubFetch('not found', 404);
+
+    const images = await ensureJavSampleImages(db, 'XYZ-789', { force: true });
+
+    expect(images).toBeUndefined();
+    expect(writes).toHaveLength(0);
+  });
 });

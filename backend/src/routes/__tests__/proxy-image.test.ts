@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { javRoutes } from '@/routes/jav';
+import { coverObjectRef } from '@/services/media-key';
 
 function createMediaMock(overrides: Record<string, unknown> = {}) {
   return {
@@ -77,5 +78,25 @@ describe('proxy-image 归一化与白名单', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(res.headers.get('content-type')).toBe('image/gif');
     expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+  });
+
+  it('刷新版本参数 v 透传到 302 目标地址，避免命中旧图缓存', async () => {
+    const media = createMediaMock({
+      head: vi.fn(async (key: string) => (
+        key.startsWith('covers/v1/orig/') ? { size: 1024 } : null
+      )),
+    });
+
+    const env = {
+      MEDIA: media,
+      APP_ENV: 'production',
+      MEDIA_PUBLIC_BASE: 'https://img.example.com',
+    } as never;
+    const target = 'https://pics.dmm.co.jp/digital/video/x/xpl.jpg';
+    const res = await javRoutes.request(`${proxyUrl(target)}&v=2`, undefined, env);
+
+    const ref = await coverObjectRef(target);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`https://img.example.com/${ref!.objectKey}?v=2`);
   });
 });

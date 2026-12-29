@@ -1,8 +1,9 @@
 /**
- * 本地库 JAV 预览图按需回源。
+ * 本地库 JAV 预览图按需回源与手动刷新。
  *
  * 旧记录 content_data 没有 sampleImages 时，搜索/查看详情链路抓一次 JavBus 详情页补写；
- * 字段已有值（含空数组，代表已回源确认无图）直接读本地，不再访问外部站点。
+ * 字段已有值（含空数组，代表已回源确认无图）默认直接读本地，不再访问外部站点；
+ * 显式 force 刷新（用户手动刷新预览图）时绕过本地缓存重新抓取并覆盖。
  */
 import { inspectJavCode } from '@codeseek/shared/utils';
 import { fetchJavbusDetailHtml, parseJavSampleImages } from './jav-utils';
@@ -26,18 +27,20 @@ function parseContent(raw: string | null | undefined): Record<string, unknown> {
  * 确保本地库 JAV 记录已有可用的预览图列表。
  *
  * 返回值：
- * - 本地已有预览图 → 直接返回本地列表（不访问 JavBus）；
- * - 本地缺失 → 回源解析并写回 content_data，返回新图片列表；
- * - 本地已确认无图 / 回源失败 / 记录不存在 → undefined。
+ * - 本地已有预览图且未 force refresh → 直接返回本地列表（不访问 JavBus）；
+ * - 回源成功 → 写回 content_data，返回新图片列表（force 时即使为空数组也返回并覆盖旧值）；
+ * - 本地已确认无图（未 force）/ 回源失败 / 番号无法识别 → undefined。
  */
 export async function ensureJavSampleImages(
   db: D1Database,
-  rawCode: string
+  rawCode: string,
+  options: { force?: boolean } = {}
 ): Promise<string[] | undefined> {
   const info = inspectJavCode(rawCode);
   if (!info.recognized) return undefined;
   const code = info.code;
   const dedupKey = `jav:${code}`;
+  const force = options.force === true;
 
   const row = await db
     .prepare(
@@ -46,10 +49,10 @@ export async function ensureJavSampleImages(
     )
     .bind(dedupKey)
     .first<{ content_data: string | null }>();
-  if (!row) return undefined;
+  if (!row && !force) return undefined;
 
-  const content = parseContent(row.content_data);
-  if (Array.isArray(content.sampleImages)) {
+  const content = parseContent(row?.content_data);
+  if (!force && Array.isArray(content.sampleImages)) {
     const local = content.sampleImages.filter(
       (v): v is string => typeof v === 'string' && v.trim() !== ''
     );
@@ -69,23 +72,26 @@ export async function ensureJavSampleImages(
   }
 
   const images = parseJavSampleImages(fetched.html);
-  try {
-    // 只改 sampleImages 字段：json_set 避免整段覆盖 content_data 时冲掉并发写入的其他元数据。
-    // 空数组也要写入，用于标记该记录已回源确认无图，避免每次查看都重复抓取。
-    await db
-      .prepare(
-        `UPDATE data_records
-            SET content_data = json_set(
-              CASE WHEN json_valid(content_data) THEN content_data ELSE '{}' END,
-              '$.sampleImages', json(?)
-            )
-          WHERE record_type = 'jav' AND dedup_key = ?`
-      )
-      .bind(JSON.stringify(images), dedupKey)
-      .run();
-  } catch (err) {
-    console.error('[jav-sample] persist sampleImages failed:', err);
+  if (row) {
+    try {
+      // 只改 sampleImages 字段：json_set 避免整段覆盖 content_data 时冲掉并发写入的其他元数据。
+      // 空数组也要写入，用于标记该记录已回源确认无图，避免每次查看都重复抓取。
+      await db
+        .prepare(
+          `UPDATE data_records
+              SET content_data = json_set(
+                CASE WHEN json_valid(content_data) THEN content_data ELSE '{}' END,
+                '$.sampleImages', json(?)
+              )
+            WHERE record_type = 'jav' AND dedup_key = ?`
+        )
+        .bind(JSON.stringify(images), dedupKey)
+        .run();
+    } catch (err) {
+      console.error('[jav-sample] persist sampleImages failed:', err);
+    }
   }
 
+  if (force) return images;
   return images.length > 0 ? images : undefined;
 }

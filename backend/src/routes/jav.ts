@@ -204,10 +204,15 @@ javRoutes.get('/proxy-image', async (c) => {
     if (publicUrl) {
       const head = await c.env.MEDIA.head(objectRef.objectKey);
       if (head) {
+        // 预览图刷新请求携带 v 时透传到公开地址：避免浏览器/CDN 继续命中旧对象缓存
+        const versionTag = c.req.query('v');
+        const location = versionTag
+          ? `${publicUrl}${publicUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(versionTag)}`
+          : publicUrl;
         const redirect = new Response(null, {
           status: 302,
           headers: {
-            Location: publicUrl,
+            Location: location,
             // 1 小时：对象被回收/替换后，边缘不会持续 24 小时跳到失效地址
             'Cache-Control': 'public, max-age=3600',
             'Cross-Origin-Resource-Policy': 'cross-origin',

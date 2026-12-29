@@ -1,10 +1,12 @@
 /**
  * 本地库只读路由：搜索历史 / 收藏点击后直接展示详情卡片，主体数据来自 data_records。
  *
- * 例外：JAV 记录缺少预览图时会按需回源 JavBus 补齐并写回（仅首次，之后读本地）。
+ * 例外：JAV 记录缺少预览图时会按需回源 JavBus 补齐并写回（仅首次，之后读本地）；
+ * 手动刷新预览图走单独的 POST 接口，强制回源覆盖已有结果。
  * 约束：数据本身是全局共享资产（无 user_id），登录要求仅用于防止匿名枚举。
  */
 import { Hono } from 'hono';
+import { inspectJavCode } from '@codeseek/shared/utils';
 import { Env } from '@/types';
 import { success, error } from '@/utils';
 import { authMiddleware } from '@/middleware';
@@ -12,7 +14,7 @@ import { checkIsAdmin } from '@/middleware/auth';
 import { checkRateLimitD1 } from '@/utils/rate-limit';
 import { getLibraryRecord, searchLibraryRecords } from '@/services/library-record';
 import { ensureJavSampleImages } from '@/services/jav-sample-images';
-import { cachePreviewImages } from '@/services/media-store';
+import { invalidatePreviewImages, cachePreviewImages } from '@/services/media-store';
 
 export const libraryRoutes = new Hono<{ Bindings: Env }>();
 
@@ -85,5 +87,47 @@ libraryRoutes.get('/record', async (c) => {
   } catch (err) {
     console.error('[library] get record error:', err);
     return c.json(error('SERVER_ERROR', '读取本地库失败'), 500);
+  }
+});
+
+/**
+ * 手动刷新 JAV 预览图：即使本地已有 sampleImages（可能是加载占位图或旧图）也强制回源解析，
+ * 覆盖写回 content_data，并清掉对应 R2 缓存让页面重新取图。
+ */
+libraryRoutes.post('/jav/:code/sample-images/refresh', async (c) => {
+  const info = inspectJavCode(c.req.param('code'));
+  if (!info.recognized) {
+    return c.json(error('INVALID_CODE', '无效的番号格式'), 400);
+  }
+
+  const user = c.get('user');
+  if (!(await checkIsAdmin(c))) {
+    // 每次刷新都会回源 JavBus，限制非管理员频率避免放大源站请求
+    const rl = await checkRateLimitD1(
+      c.env.DB,
+      `library-sample-refresh:${user.userId}`,
+      60_000,
+      10
+    );
+    if (!rl.allowed) {
+      if (rl.retryAfter) c.header('Retry-After', String(rl.retryAfter));
+      return c.json(error('RATE_LIMITED', '刷新预览图过于频繁，请稍后再试'), 429);
+    }
+  }
+
+  try {
+    const images = await ensureJavSampleImages(c.env.DB, info.code, { force: true });
+    if (images === undefined) {
+      return c.json(error('SOURCE_UNAVAILABLE', '刷新预览图失败，请稍后重试'), 503);
+    }
+    // 清掉旧 R2 对象与失败墓碑：即使重新解析出相同 URL，也要让代理重新回源取图
+    await invalidatePreviewImages(c.env, images).catch((err) => {
+      console.error('[library] invalidate preview images failed:', err);
+    });
+    c.header('Cache-Control', 'no-store');
+    return c.json(success({ sampleImages: images }));
+  } catch (err) {
+    console.error('[library] refresh sample images error:', err);
+    return c.json(error('SERVER_ERROR', '刷新预览图失败，请稍后重试'), 500);
   }
 });

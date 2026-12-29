@@ -218,7 +218,18 @@ const JavBody: React.FC<{
   onActressClick?: (name: string) => void;
   onPullExternal?: () => void;
   isPullingExternal?: boolean;
-}> = ({ record, t, onCodeClick, onActressClick, onPullExternal, isPullingExternal }) => {
+  onRefreshSampleImages?: () => Promise<void>;
+  isRefreshingSampleImages?: boolean;
+}> = ({
+  record,
+  t,
+  onCodeClick,
+  onActressClick,
+  onPullExternal,
+  isPullingExternal,
+  onRefreshSampleImages,
+  isRefreshingSampleImages,
+}) => {
   const toProxyUrl = useProxyUrl();
   const extra = record.contentData;
   const detailUrl = str(extra.detailUrl);
@@ -351,7 +362,12 @@ const JavBody: React.FC<{
         </div>
       ) : null}
 
-      <JavPreviewGallery images={strList(extra.sampleImages)} detailUrl={detailUrl} />
+      <JavPreviewGallery
+        images={strList(extra.sampleImages)}
+        detailUrl={detailUrl}
+        onRefresh={onRefreshSampleImages}
+        refreshing={isRefreshingSampleImages}
+      />
 
       <JavPlayOnlineEntry code={record.code} />
 
@@ -673,6 +689,7 @@ export const LibraryDetailModal: React.FC<LibraryDetailModalProps> = ({ target, 
   const [status, setStatus] = useState<Status>('idle');
   const [record, setRecord] = useState<LibraryRecord | null>(null);
   const [isPulling, setIsPulling] = useState(false);
+  const [isRefreshingSampleImages, setRefreshingSampleImages] = useState(false);
   const requestIdRef = useRef(0);
   const favorite = useLibraryFavorite(record);
 
@@ -723,6 +740,30 @@ export const LibraryDetailModal: React.FC<LibraryDetailModalProps> = ({ target, 
       setIsPulling(false);
     }
   }, [record?.code, isPulling, load, toast, t]);
+
+  // 预览图强制刷新：后端重新回源 JavBus 并清掉旧图缓存，这里只更新 sampleImages 字段
+  const refreshSampleImages = useCallback(async () => {
+    const code = record?.code;
+    if (!code || isRefreshingSampleImages) return;
+    setRefreshingSampleImages(true);
+    try {
+      const images = await libraryApi.refreshJavSampleImages(code);
+      setRecord((prev) =>
+        prev
+          ? { ...prev, contentData: { ...prev.contentData, sampleImages: images } }
+          : prev
+      );
+      toast.success(t('jav:detail.sampleImagesRefreshSuccess'));
+    } catch (err) {
+      toast.error(
+        t('jav:detail.sampleImagesRefreshFailed'),
+        err instanceof Error ? err.message : undefined
+      );
+      throw err;
+    } finally {
+      setRefreshingSampleImages(false);
+    }
+  }, [record?.code, isRefreshingSampleImages, toast, t]);
 
   useEffect(() => {
     if (!target) {
@@ -844,6 +885,8 @@ export const LibraryDetailModal: React.FC<LibraryDetailModalProps> = ({ target, 
             onActressClick={onActressClick}
             onPullExternal={record.code ? pullExternal : undefined}
             isPullingExternal={isPulling}
+            onRefreshSampleImages={record.code ? refreshSampleImages : undefined}
+            isRefreshingSampleImages={isRefreshingSampleImages}
             onCodeClick={onSearch
               ? (code) => {
                   onSearch(code, 'jav');

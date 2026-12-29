@@ -41,6 +41,7 @@ vi.mock('@/services/api', async (importOriginal) => {
           lastUpdatedAt: 0,
         },
       }),
+      refreshJavSampleImages: vi.fn().mockResolvedValue(['https://awsimgsrc.dmm.co.jp/new-1.jpg']),
     },
     userApi: {
       ...actual.userApi,
@@ -52,6 +53,7 @@ vi.mock('@/services/api', async (importOriginal) => {
 });
 
 import { useAuthStore } from '@/stores';
+import { libraryApi } from '@/services/api';
 import { LibraryDetailModal } from '../LibraryDetailModal';
 
 /** 详情卡内的收藏依赖 react-query 与路由上下文，测试需补齐这两个 Provider */
@@ -107,6 +109,17 @@ describe('历史/收藏详情卡片：与搜索详情共用标签与演员实现
 
     fireEvent.click(actor);
     expect(onActressClick).toHaveBeenCalledWith('女優A');
+  });
+
+  it('已有预览图时点击刷新按钮调用强制刷新接口', async () => {
+    renderDetail(<LibraryDetailModal target={{ type: 'jav', code: 'ABP-123' }} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('测试标题')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '刷新预览图' }));
+
+    await waitFor(() =>
+      expect(libraryApi.refreshJavSampleImages).toHaveBeenCalledWith('ABP-123')
+    );
   });
 
   it('未收藏时点击收藏，按详情页 URL 写入收藏', async () => {

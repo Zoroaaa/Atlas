@@ -5,7 +5,7 @@
  */
 import { useState, useCallback } from 'react';
 import { useJavDetail } from '@/hooks';
-import { apiClient } from '@/services/api';
+import { apiClient, libraryApi } from '@/services/api';
 import { useToast } from '@/hooks/useNotification';
 import i18next from '@/i18n';
 import type { JavDetail } from '@/types/jav';
@@ -17,6 +17,8 @@ export function useJavSearchFlow() {
   const [javEnrichedDetail, setJavEnrichedDetail] = useState<JavDetail | null>(null);
   // 本地库命中后，用户手动回源 JavBus 的请求状态
   const [isPullingExternal, setPullingExternal] = useState(false);
+  // 预览图强制刷新请求状态
+  const [isRefreshingSampleImages, setRefreshingSampleImages] = useState(false);
 
   // 合并 detail：优先使用 enriched（搜索接口直接返回），fallback 到 fetched（二次请求）
   const javDetail = javEnrichedDetail || fetchedDetail;
@@ -50,6 +52,32 @@ export function useJavSearchFlow() {
     }
   }, [javDetail?.code, isPullingExternal, setJavEnrichedDetail, toast]);
 
+  /**
+   * 强制刷新当前作品的预览图：后端重新抓 JavBus 并清掉旧图缓存，
+   * 这里只替换 sampleImages 字段，避免整张详情卡闪回加载态。
+   */
+  const refreshSampleImages = useCallback(async () => {
+    const code = javDetail?.code;
+    if (!code || isRefreshingSampleImages) return;
+    setRefreshingSampleImages(true);
+    try {
+      const images = await libraryApi.refreshJavSampleImages(code);
+      setJavEnrichedDetail((prev) => {
+        const base = prev ?? javDetail;
+        return base ? { ...base, sampleImages: images } : base;
+      });
+      toast.success(i18next.t('jav:detail.sampleImagesRefreshSuccess'));
+    } catch (err) {
+      toast.error(
+        i18next.t('jav:detail.sampleImagesRefreshFailed'),
+        err instanceof Error ? err.message : undefined
+      );
+      throw err;
+    } finally {
+      setRefreshingSampleImages(false);
+    }
+  }, [javDetail, isRefreshingSampleImages, toast]);
+
   const resetAll = () => {
     resetJavDetail();
     setJavEnrichedDetail(null);
@@ -65,5 +93,7 @@ export function useJavSearchFlow() {
     setJavEnrichedDetail,
     pullExternalDetail,
     isPullingExternal,
+    refreshSampleImages,
+    isRefreshingSampleImages,
   };
 }

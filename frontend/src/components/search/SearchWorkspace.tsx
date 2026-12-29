@@ -112,6 +112,8 @@ export const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
             onLoginRequired={() => navigate('/login')}
             onPullExternal={javFlow.pullExternalDetail}
             isPullingExternal={javFlow.isPullingExternal}
+            onRefreshSampleImages={javFlow.refreshSampleImages}
+            isRefreshingSampleImages={javFlow.isRefreshingSampleImages}
             onCodeClick={searchFlow.handleCodeClick}
             onActressClick={onActressClick}
             showRankingHistory

@@ -139,4 +139,13 @@ export const libraryApi = {
     );
     return res.data;
   },
+
+  /** 强制回源 JavBus 重新解析并覆盖 JAV 记录预览图，返回最新图片地址列表 */
+  refreshJavSampleImages: async (code: string): Promise<string[]> => {
+    const res = await apiClient.post<{ success: boolean; data: { sampleImages: string[] } }>(
+      `/library/jav/${encodeURIComponent(code)}/sample-images/refresh`,
+      {}
+    );
+    return res.data.sampleImages;
+  },
 };

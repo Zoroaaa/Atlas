@@ -49,6 +49,9 @@ interface JavDetailPanelProps {
   /** 本地库命中时，手动回源 JavBus 拉取最新详情 */
   onPullExternal?: () => void | Promise<void>;
   isPullingExternal?: boolean;
+  /** 强制刷新预览图（已有预览图时使用） */
+  onRefreshSampleImages?: () => Promise<void>;
+  isRefreshingSampleImages?: boolean;
   /** 实体作品列表里点击作品后触发番号搜索 */
   onCodeClick?: (code: string) => void;
   /** 点击演员：复用现有的女优搜索卡片路径 */
@@ -394,7 +397,7 @@ const MagnetList: React.FC<{ magnets: MagnetItem[] }> = ({ magnets }) => {
 // ── 主组件 ─────────────────────────────────────────────────────────
 
 /** JAV 番号详情：加载/未找到/失败/成功四种状态与磁力操作 */
-export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, onClose, onRetry, onFavorite, isFavorited, isAuthenticated = true, onLoginRequired, onPullExternal, isPullingExternal = false, onCodeClick, onActressClick, showRankingHistory = false }) => {
+export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, onClose, onRetry, onFavorite, isFavorited, isAuthenticated = true, onLoginRequired, onPullExternal, isPullingExternal = false, onRefreshSampleImages, isRefreshingSampleImages = false, onCodeClick, onActressClick, showRankingHistory = false }) => {
   const { t } = useTranslation(['jav']);
   const toProxyUrl = useProxyUrl();
   // 封面按真实比例自适应：横版封面独占一行完整展示，竖版封面与信息并排
@@ -676,7 +679,12 @@ export const JavDetailPanel: React.FC<JavDetailPanelProps> = ({ detail, status, 
             </div>
           ) : null}
 
-          <JavPreviewGallery images={detail.sampleImages} detailUrl={detail.detailUrl} />
+          <JavPreviewGallery
+            images={detail.sampleImages}
+            detailUrl={detail.detailUrl}
+            onRefresh={onRefreshSampleImages}
+            refreshing={isRefreshingSampleImages}
+          />
 
           <JavPlayOnlineEntry code={detail.code} />
 

@@ -123,11 +123,17 @@ export function normalizeJavbusUrl(url: string): string {
 /** 单条作品最多保留的预览图数量，避免异常页面把详情响应撑大 */
 const MAX_SAMPLE_IMAGES = 20;
 
+// 源站懒加载占位图（nowprinting / loading 等）不是有效样品图，不能当作预览图入库
+const PLACEHOLDER_SAMPLE_IMAGE_RE =
+  /now[-_]?printing|no[-_]?image|placeholder|\/(?:loading|spacer|blank|transparent)(?:[_a-z0-9-]*)?\.(?:gif|png|jpe?g|webp)(?:[?#]|$)/i;
+
 function normalizeSampleImageUrl(raw: string | undefined): string | undefined {
   const value = raw?.trim().replace(/&amp;/g, '&');
   if (!value) return undefined;
   const normalized = normalizeJavbusUrl(value);
-  return /^https?:\/\//i.test(normalized) ? normalized : undefined;
+  if (!/^https?:\/\//i.test(normalized)) return undefined;
+  if (PLACEHOLDER_SAMPLE_IMAGE_RE.test(normalized)) return undefined;
+  return normalized;
 }
 
 /**

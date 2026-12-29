@@ -5,7 +5,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
-import { ChevronRight, ExternalLink, Image as ImageIcon, Play } from 'lucide-react';
+import { ChevronRight, ExternalLink, Image as ImageIcon, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Chip, CountBadge } from '@/components/workbench';
 import { Modal, ProxyImage } from '@/components/ui';
@@ -97,13 +97,17 @@ function toAbsoluteImageUrl(raw: string, detailUrl?: string): string | null {
  * 预览图栏目（JavBus 樣品圖像）：网格展示并复用 ProxyImage 点击放大。
  *
  * 搜索结果详情与本地库详情共用；没有图片时整栏不渲染，避免出现空板块。
+ * 传入 onRefresh 时栏目头部出现刷新按钮，用于强制更新已有预览图。
  */
 export const JavPreviewGallery: React.FC<{
   images?: string[];
   detailUrl?: string;
   className?: string;
-}> = ({ images, detailUrl, className }) => {
+  onRefresh?: () => Promise<void>;
+  refreshing?: boolean;
+}> = ({ images, detailUrl, className, onRefresh, refreshing = false }) => {
   const { t } = useTranslation(['jav']);
+  const [cacheVersion, setCacheVersion] = useState(0);
   const urls = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -116,6 +120,18 @@ export const JavPreviewGallery: React.FC<{
     }
     return list;
   }, [images, detailUrl]);
+
+  const handleRefresh = async () => {
+    if (!onRefresh || refreshing) return;
+    try {
+      await onRefresh();
+      // 刷新成功后递增版本：代理地址带上 v 参数绕过旧图缓存，即使 URL 未变也会重新加载
+      setCacheVersion((value) => value + 1);
+    } catch {
+      // 失败提示由调用方负责，这里保留当前图片版本
+    }
+  };
+
   if (urls.length === 0) return null;
 
   return (
@@ -124,17 +140,32 @@ export const JavPreviewGallery: React.FC<{
         <ImageIcon className="h-3.5 w-3.5 text-surface-400" />
         <span className="type-micro font-medium text-surface-500">{t('jav:detail.sampleImagesLabel')}</span>
         <CountBadge>{urls.length}</CountBadge>
+        {onRefresh ? (
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            aria-label={t('jav:detail.sampleImagesRefresh')}
+            title={t('jav:detail.sampleImagesRefresh')}
+            className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-surface-400 transition-colors hover:bg-surface-100 hover:text-primary-500 disabled:opacity-60 dark:hover:bg-surface-800 dark:hover:text-primary-300"
+          >
+            <RefreshCw className={clsx('h-3 w-3', refreshing && 'animate-spin')} />
+          </button>
+        ) : null}
       </div>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
-        {urls.map((url, index) => (
-          <ProxyImage
-            key={url}
-            src={getProxyImageUrl(url)}
-            alt={t('jav:detail.sampleImageAlt', { index: index + 1 })}
-            loading="lazy"
-            className="aspect-[4/3] w-full rounded-lg border border-surface-200/70 bg-surface-100 object-cover dark:border-surface-700/60 dark:bg-surface-800"
-          />
-        ))}
+        {urls.map((url, index) => {
+          const proxyUrl = getProxyImageUrl(url);
+          return (
+            <ProxyImage
+              key={`${cacheVersion}:${url}`}
+              src={cacheVersion > 0 ? `${proxyUrl}&v=${cacheVersion}` : proxyUrl}
+              alt={t('jav:detail.sampleImageAlt', { index: index + 1 })}
+              loading="lazy"
+              className="aspect-[4/3] w-full rounded-lg border border-surface-200/70 bg-surface-100 object-cover dark:border-surface-700/60 dark:bg-surface-800"
+            />
+          );
+        })}
       </div>
     </div>
   );

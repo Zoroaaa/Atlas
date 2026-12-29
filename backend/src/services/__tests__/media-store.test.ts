@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cachePreviewImages, coverTombstoneKey, readBodyWithLimit } from '@/services/media-store';
+import { cachePreviewImages, coverTombstoneKey, invalidatePreviewImages, readBodyWithLimit } from '@/services/media-store';
 import { coverObjectRef } from '@/services/media-key';
 
 describe('media-store 读取上限', () => {
@@ -70,5 +70,21 @@ describe('cachePreviewImages 预览图 R2 预热', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(media.put).not.toHaveBeenCalled();
+  });
+});
+
+describe('invalidatePreviewImages 预览图缓存失效', () => {
+  it('删除预览图 R2 对象与对应失败墓碑', async () => {
+    const media = {
+      delete: vi.fn(async (_key: string) => undefined),
+    };
+    const url = 'https://www.javbus.com/imgs/bigsample/22yb_b_1.jpg';
+    const ref = await coverObjectRef(url);
+
+    await invalidatePreviewImages({ MEDIA: media } as never, [url]);
+
+    expect(ref).not.toBeNull();
+    expect(media.delete).toHaveBeenCalledWith(ref!.objectKey);
+    expect(media.delete).toHaveBeenCalledWith(coverTombstoneKey(ref!.hash));
   });
 });

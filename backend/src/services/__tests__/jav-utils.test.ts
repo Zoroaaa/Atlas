@@ -252,6 +252,22 @@ describe('parseJavSampleImages（樣品圖像预览图）', () => {
     expect(parseJavSampleImages('<html><body><h3>无图</h3></body></html>')).toEqual([]);
   });
 
+  it('跳过懒加载占位图，href 为占位图时回退到真实 img 地址', () => {
+    const html = `
+      <h4>樣品圖像</h4>
+      <div id="sample-waterfall">
+        <a class="sample-box" href="/imgs/loading.gif">
+          <div class="photo-frame"><img src="/imgs/loading.gif" data-src="https://awsimgsrc.dmm.co.jp/pics_dig/real-1.jpg"></div>
+        </a>
+        <a class="sample-box" href="https://www.javbus.com/imgs/nowprinting.gif">
+          <div class="photo-frame"><img src="https://www.javbus.com/imgs/nowprinting.gif"></div>
+        </a>
+      </div>`;
+    expect(parseJavSampleImages(html)).toEqual([
+      'https://awsimgsrc.dmm.co.jp/pics_dig/real-1.jpg',
+    ]);
+  });
+
   it('详情解析结果包含样品图字段', () => {
     const detail = parseJavDetail(
       `<html><body><h3>MIMK-020 标题</h3>${SECTION}</body></html>`,

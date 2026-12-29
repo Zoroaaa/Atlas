@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('@/components/follow/FollowButton', () => ({
   FollowButton: ({ name }: { name: string }) => <button type="button">follow-{name}</button>,
@@ -70,5 +70,27 @@ describe('搜索详情卡片：标签与演员复用共享实现', () => {
     const images = screen.getAllByRole('button', { name: /预览图 \d+ 查看大图/ });
     expect(images).toHaveLength(2);
     expect(images[0]).toHaveAttribute('src', expect.stringContaining('proxy-image'));
+  });
+
+  it('已有预览图时可点击刷新并重新加载代理图', async () => {
+    const withSamples: JavDetail = {
+      ...detail,
+      sampleImages: ['https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg'],
+    };
+    const onRefresh = vi.fn(async () => undefined);
+    render(
+      <JavDetailPanel
+        detail={withSamples}
+        status="success"
+        onClose={vi.fn()}
+        onRefreshSampleImages={onRefresh}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新预览图' }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /预览图 1 查看大图/ }).getAttribute('src')).toContain('v=1')
+    );
   });
 });
