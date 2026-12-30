@@ -120,6 +120,40 @@
         } catch(e) {}
       })();
     </script>
+    <script>
+      // 早于入口脚本执行：旧 HTML 引用已删除的 hash 资源时，在 React 启动前完成缓存破坏刷新
+      (function () {
+        var KEY = 'atlas:preload-reload-at';
+        var PARAM = '__atlas_v';
+        var COOLDOWN = 15000;
+        function recover() {
+          try {
+            var url = new URL(location.href);
+            // URL 已带恢复参数仍失败：不再自动刷新，避免死循环
+            if (url.searchParams.has(PARAM)) return false;
+            var now = Date.now();
+            var last = 0;
+            try { last = Number(sessionStorage.getItem(KEY) || 0); } catch (e) { last = 0; }
+            if (last && now - last < COOLDOWN) return false;
+            try { sessionStorage.setItem(KEY, String(now)); } catch (e) {}
+            url.searchParams.set(PARAM, String(now));
+            location.replace(url.toString());
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+        window.addEventListener('error', function (event) {
+          var target = event.target;
+          if (!target) return;
+          var isScript = target.tagName === 'SCRIPT' && target.src &&
+            target.src.indexOf('/assets/') !== -1;
+          var isStylesheet = target.tagName === 'LINK' && target.rel === 'stylesheet' &&
+            target.href && target.href.indexOf('/assets/') !== -1;
+          if (isScript || isStylesheet) recover();
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <div id="root">

@@ -209,6 +209,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 构建版本探测文件必须直连网络：SW 缓存会让 App 壳误判站点还没有新版本
+  if (url.pathname === '/version.json') {
+    return;
+  }
+
   // 图片代理无需鉴权，按图片资源缓存：断网时收藏/详情里的封面仍能显示
   // 必须放在 /api/ 通用分支之前，否则会被"直连网络、不写缓存"的默认规则拦掉
   if (url.pathname === '/api/jav/proxy-image') {

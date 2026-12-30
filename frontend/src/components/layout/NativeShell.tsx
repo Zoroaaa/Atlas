@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import i18next from '@/i18n';
 import { useAuthStore, useThemeStore, useUIStore } from '@/stores';
 import { closeOAuthBrowser, hapticTap, hideSplashScreen, isNativeApp, syncStatusBar } from '@/utils/nativeShell';
+import { isAppShell } from '@/utils/appShell';
 import { parseOAuthDeepLink } from '@/utils/oauthDeepLink';
 import { authApi } from '@/services/api';
 import { handleBackPress } from '@/utils/backStack';
+import { useStaleBuildWatch } from '@/hooks/useStaleBuildWatch';
 
 /**
  * 原生壳层初始化：状态栏跟随主题、启动屏交接、Android 返回键分层处理。
@@ -18,6 +20,8 @@ export const NativeShell: React.FC = () => {
   const setUser = useAuthStore((s) => s.setUser);
   const persistToken = useAuthStore((s) => s.persistToken);
   const initialized = useRef(false);
+  // App 壳常驻后台，回到前台若站点已部署新版本直接刷新，避免点到失效 chunk
+  useStaleBuildWatch(isAppShell());
 
   useEffect(() => {
     void syncStatusBar(resolvedTheme === 'dark');

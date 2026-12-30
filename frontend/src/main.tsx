@@ -3,16 +3,18 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ConfigProvider } from '@/contexts';
 import { installGlobalErrorListeners } from '@/components/ErrorBoundary';
-import { installPreloadErrorReload } from '@/utils/preloadReload';
+import { installPreloadErrorReload, stripReloadMarker } from '@/utils/preloadReload';
 import { i18nReady } from '@/i18n';
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/sora';
 import './index.css';
 
+// 自愈跳转携带的一次性版本参数只用于绕过缓存，启动即清理，避免污染路由与分享链接
+stripReloadMarker();
 // 安装全局错误监听（window.onerror + unhandledrejection）
 // ErrorBoundary 组件内部已捕获渲染阶段错误，这里捕获运行时未捕获错误
 installGlobalErrorListeners();
-// 新版本部署后旧 chunk 找不到会回退成 HTML，捕获预加载失败自动刷新一次
+// 新版本部署后旧 chunk 找不到会回退成 HTML，捕获加载失败后带缓存破坏参数刷新
 installPreloadErrorReload();
 
 // 非默认语言的语言包是动态加载的，必须等初始语言资源就绪再挂载，

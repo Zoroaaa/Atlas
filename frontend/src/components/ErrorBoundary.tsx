@@ -13,6 +13,7 @@ import React, { Component, ErrorInfo } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { systemApi } from '@/services/api/system';
 import { useAuthStore } from '@/stores';
+import { buildReloadUrl, isChunkLoadError, recoverFromStaleAsset, reloadForFreshAssets } from '@/utils/preloadReload';
 import i18next from '@/i18n';
 
 // ──────────────────────────────────────────────
@@ -158,14 +159,19 @@ export class ErrorBoundary extends Component<
         componentStack: info.componentStack,
       },
     });
+    // 懒加载路由的 chunk 在新版本部署后可能已不存在，优先走缓存破坏自愈而不是停在错误页
+    if (isChunkLoadError(error)) {
+      recoverFromStaleAsset();
+    }
   }
 
   handleReload = (): void => {
-    window.location.reload();
+    reloadForFreshAssets();
   };
 
   handleHome = (): void => {
-    window.location.href = '/';
+    // 回首页同样带版本参数，避免 WebView 命中缓存的旧入口文档
+    window.location.replace(buildReloadUrl('/'));
   };
 
   render(): React.ReactNode {

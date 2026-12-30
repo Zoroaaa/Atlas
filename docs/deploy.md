@@ -433,3 +433,14 @@ SPA 回退**只能**由 `wrangler.toml` 的 `not_found_handling = "single-page-a
 ### Q9: cron 不执行
 
 面板 Triggers 是否为空（未部署成功时不会注册）；`25_cron_locks` 是否缺失（任务会因取不到租约而跳过）；`* * * * *` 与免费计划上限（5 个）是否冲突。
+
+### Q10: App 壳（桌面 / 手机）升级部署后页面报错或资源加载失败
+
+App 的 WebView 页面常驻时间远长于浏览器标签页，部署后旧页面引用的懒加载 chunk 已被删除，而页面本身或缓存的旧文档不会自动更新。当前自愈链路：
+
+- 构建产出 `dist/version.json`（构建号），App 壳回到前台且间隔超过 1 分钟时比对线上构建号，不一致就带 `__atlas_v` 参数整页刷新；
+- 路由 chunk / CSS 预加载失败由 `frontend/src/utils/preloadReload.ts` 捕获，按同一方式刷新一次；`index.html` 内联脚本兜底入口脚本本身加载失败；
+- `__atlas_v` 只用于绕过 WebView / Service Worker / CDN 的缓存键，启动后由 `stripReloadMarker` 清除，不进入路由与分享链接；
+- `/version.json` 必须绕过 SW 并返回 `Cache-Control: no-store`（`frontend/public/sw.js`、`_headers`）。
+
+排查时先用 `curl -s https://<域名>/version.json` 确认线上构建号与最新部署一致；若仍停在错误页，检查地址是否已带 `__atlas_v`（连续刷新保护，避免死循环），点击「刷新页面」按钮会强制带新参数重载。

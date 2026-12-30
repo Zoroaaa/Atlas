@@ -5,23 +5,33 @@ import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 import fs from 'fs'
 
-// 构建时自动注入 SW 缓存版本号（时间戳），确保每次构建 SW 文件内容不同
-function injectSwVersion(): Plugin {
+// 同一次构建共享的时间戳：写入前端构建号、version.json 与 SW 缓存版本
+const BUILD_ID = String(Date.now())
+
+// 构建时自动注入 SW 缓存版本号并产出 version.json（App 壳回前台据此判断是否已部署新版本）
+function injectBuildMetadata(): Plugin {
   return {
-    name: 'inject-sw-version',
+    name: 'inject-build-metadata',
     closeBundle() {
-      const swPath = path.resolve(__dirname, 'dist/sw.js')
-      if (!fs.existsSync(swPath)) return
-      const content = fs.readFileSync(swPath, 'utf-8')
-      const version = `v${Date.now()}`
-      fs.writeFileSync(swPath, content.replace('__SW_CACHE_VERSION__', version))
-      console.log(`[SW] 缓存版本已注入: ${version}`)
+      const distDir = path.resolve(__dirname, 'dist')
+      if (!fs.existsSync(distDir)) return
+      const swPath = path.join(distDir, 'sw.js')
+      if (fs.existsSync(swPath)) {
+        const content = fs.readFileSync(swPath, 'utf-8')
+        const version = `v${BUILD_ID}`
+        fs.writeFileSync(swPath, content.replace('__SW_CACHE_VERSION__', version))
+        console.log(`[SW] 缓存版本已注入: ${version}`)
+      }
+      fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify({ buildId: BUILD_ID }))
     }
   }
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), react(), injectSwVersion()],
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
+  plugins: [tailwindcss(), react(), injectBuildMetadata()],
   resolve: {
     alias: {
       // 工作区包 @codeseek/shared 的 node_modules 链接在部分环境下会失效，
