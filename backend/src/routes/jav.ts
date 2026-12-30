@@ -60,7 +60,12 @@ import {
   rankingCacheKeyUrl,
   top250CacheKeyUrl,
 } from '@/services/ranking-cache';
-import { coverObjectRef, isAllowedCoverHost, normalizeCoverUrl } from '@/services/media-key';
+import {
+  coverObjectRef,
+  isAllowedCoverHost,
+  normalizeCoverUrl,
+  previewObjectRef,
+} from '@/services/media-key';
 import {
   MAX_COVER_BYTES,
   buildCoverFetchHeaders,
@@ -69,6 +74,7 @@ import {
   coverPublicUrl,
   detectImageMime,
   hasFreshCoverTombstone,
+  migrateLegacyPreviewObject,
   putCoverObject,
   putCoverTombstone,
   readBodyWithLimit,
@@ -186,7 +192,11 @@ javRoutes.get('/proxy-image', async (c) => {
     return fallbackImage();
   }
 
-  const objectRef = await coverObjectRef(normalizedUrl);
+  // 预览图走独立命名空间：R2 管理按命名空间把 JAV 封面与预览图分开统计
+  const previewKind = c.req.query('kind') === 'preview';
+  const objectRef = previewKind
+    ? await previewObjectRef(normalizedUrl)
+    : await coverObjectRef(normalizedUrl);
   if (!objectRef) return fallbackImage();
 
   // 边缘缓存：只缓存 302，避免每次请求都做 R2 head；GIF 与直出字节交给浏览器缓存
@@ -198,45 +208,64 @@ javRoutes.get('/proxy-image', async (c) => {
   }
 
   // R2 命中：生产环境 302 到 CDN，本地开发/未配置公网域名时直接从 R2 读字节。
-  // key 是 URL 的纯函数，这里不查 D1。
-  if (c.env.MEDIA) {
-    const publicUrl = coverPublicUrl(c.env, objectRef.objectKey);
+  // key 是 URL 的纯函数，这里不查 D1（旧预览图迁移的账本同步除外）。
+  const serveCached = async (objectKey: string): Promise<Response | null> => {
+    if (!c.env.MEDIA) return null;
+    const publicUrl = coverPublicUrl(c.env, objectKey);
     if (publicUrl) {
-      const head = await c.env.MEDIA.head(objectRef.objectKey);
-      if (head) {
-        // 预览图刷新请求携带 v 时透传到公开地址：避免浏览器/CDN 继续命中旧对象缓存
-        const versionTag = c.req.query('v');
-        const location = versionTag
-          ? `${publicUrl}${publicUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(versionTag)}`
-          : publicUrl;
-        const redirect = new Response(null, {
-          status: 302,
-          headers: {
-            Location: location,
-            // 1 小时：对象被回收/替换后，边缘不会持续 24 小时跳到失效地址
-            'Cache-Control': 'public, max-age=3600',
-            'Cross-Origin-Resource-Policy': 'cross-origin',
-          },
-        });
-        if (edgeCache && cacheKey) {
-          try {
-            c.executionCtx.waitUntil(edgeCache.put(cacheKey, redirect.clone()));
-          } catch {
-            // 测试/非 Worker 运行时没有 executionCtx
-          }
+      const head = await c.env.MEDIA.head(objectKey);
+      if (!head) return null;
+      // 预览图刷新请求携带 v 时透传到公开地址：避免浏览器/CDN 继续命中旧对象缓存
+      const versionTag = c.req.query('v');
+      const location = versionTag
+        ? `${publicUrl}${publicUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(versionTag)}`
+        : publicUrl;
+      const redirect = new Response(null, {
+        status: 302,
+        headers: {
+          Location: location,
+          // 1 小时：对象被回收/替换后，边缘不会持续 24 小时跳到失效地址
+          'Cache-Control': 'public, max-age=3600',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+        },
+      });
+      if (edgeCache && cacheKey) {
+        try {
+          c.executionCtx.waitUntil(edgeCache.put(cacheKey, redirect.clone()));
+        } catch {
+          // 测试/非 Worker 运行时没有 executionCtx
         }
-        return redirect;
       }
-    } else {
-      const cached = await c.env.MEDIA.get(objectRef.objectKey);
-      if (cached) {
-        return new Response(cached.body, {
-          headers: {
-            'Content-Type': cached.httpMetadata?.contentType || 'application/octet-stream',
-            'Cache-Control': 'public, max-age=31536000, immutable',
-            'Cross-Origin-Resource-Policy': 'cross-origin',
-          },
-        });
+      return redirect;
+    }
+
+    const cached = await c.env.MEDIA.get(objectKey);
+    if (!cached) return null;
+    return new Response(cached.body, {
+      headers: {
+        'Content-Type': cached.httpMetadata?.contentType || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      },
+    });
+  };
+
+  if (c.env.MEDIA) {
+    const cachedResponse = await serveCached(objectRef.objectKey);
+    if (cachedResponse) return cachedResponse;
+
+    // 升级前的预览图仍缓存在封面命名空间：命中后先搬到 jav_preview 再出图。
+    // 迁移失败不影响出图：走下面的回源逻辑，或等下次访问再迁移。
+    if (previewKind) {
+      const migrated = await migrateLegacyPreviewObject(c.env, normalizedUrl, objectRef).catch(
+        (err) => {
+          console.error('[proxy-image] preview migrate failed:', err);
+          return false;
+        }
+      );
+      if (migrated) {
+        const migratedResponse = await serveCached(objectRef.objectKey);
+        if (migratedResponse) return migratedResponse;
       }
     }
 

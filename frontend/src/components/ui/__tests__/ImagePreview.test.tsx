@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ProxyImage } from '../ImagePreview';
 
 describe('ProxyImage 放大查看', () => {
@@ -55,5 +55,52 @@ describe('ProxyImage 放大查看', () => {
     render(<ProxyImage src="/cover.jpg" alt="不可放大" zoomable={false} />);
     fireEvent.click(screen.getByAltText('不可放大'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('多图灯箱支持按钮与键盘方向键切换并展示计数', () => {
+    const gallery = [
+      { src: '/1.jpg', alt: '图一' },
+      { src: '/2.jpg', alt: '图二' },
+      { src: '/3.jpg', alt: '图三' },
+    ];
+    render(<ProxyImage src="/1.jpg" alt="图一" gallery={gallery} galleryIndex={0} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /图一/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上一张' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }));
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByAltText('图二')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下一张' })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+  });
+
+  it('多图灯箱支持触摸左右滑动切换', () => {
+    const gallery = [
+      { src: '/1.jpg', alt: '图一' },
+      { src: '/2.jpg', alt: '图二' },
+    ];
+    render(<ProxyImage src="/1.jpg" alt="图一" gallery={gallery} galleryIndex={0} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /图一/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 220, clientY: 120 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 120, clientY: 122 }] });
+    fireEvent.touchEnd(dialog);
+
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 120, clientY: 120 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 220, clientY: 122 }] });
+    fireEvent.touchEnd(dialog);
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
   });
 });

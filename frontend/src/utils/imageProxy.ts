@@ -4,10 +4,16 @@
 
 import { getBackendBaseUrl } from '@/constants';
 
-/** 把原始图片 URL 包装成后端代理地址。 */
-export function getProxyImageUrl(url: string): string {
+export type ImageProxyKind = 'preview';
+
+/**
+ * 把原始图片 URL 包装成后端代理地址。
+ * kind=preview 用于 JAV 预览图：后端会写入独立命名空间，便于 R2 管理分开统计。
+ */
+export function getProxyImageUrl(url: string, kind?: ImageProxyKind): string {
   const baseUrl = getBackendBaseUrl();
-  return `${baseUrl}/api/jav/proxy-image?url=${encodeURIComponent(url)}`;
+  const kindQuery = kind ? `&kind=${kind}` : '';
+  return `${baseUrl}/api/jav/proxy-image?url=${encodeURIComponent(url)}${kindQuery}`;
 }
 
 /**

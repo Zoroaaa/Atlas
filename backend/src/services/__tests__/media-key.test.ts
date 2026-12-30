@@ -5,6 +5,8 @@ import {
   invalidCoverObjectRef,
   isAllowedCoverHost,
   normalizeCoverUrl,
+  parseCoverObjectKey,
+  previewObjectRef,
 } from '@/services/media-key';
 
 describe('media-key 封面 URL 归一化', () => {
@@ -86,5 +88,18 @@ describe('media-key 对象 key', () => {
     const b = await invalidCoverObjectRef('/local/a.jpg');
     expect(a.hash).toBe(b.hash);
     expect(a.objectKey.startsWith('covers/v1/orig/misc/')).toBe(true);
+  });
+
+  it('预览图使用独立命名空间 jav_preview，且可被扫描解析', async () => {
+    const ref = await previewObjectRef('https://www.javbus.com/imgs/bigsample/22yb_b_1.jpg');
+    expect(ref).not.toBeNull();
+    expect(ref!.namespace).toBe('jav_preview');
+    expect(ref!.objectKey).toBe(
+      `covers/v1/orig/jav_preview/${ref!.hash.slice(0, 2)}/${ref!.hash}`
+    );
+    expect(parseCoverObjectKey(ref!.objectKey)).toEqual({
+      namespace: 'jav_preview',
+      urlHash: ref!.hash,
+    });
   });
 });

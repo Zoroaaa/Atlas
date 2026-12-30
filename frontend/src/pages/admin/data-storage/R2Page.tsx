@@ -41,8 +41,8 @@ import type {
 } from '@/types';
 import { StoragePageHeader, formatBytes } from './shared';
 
-/** 命名空间固定列表：与后端 key 规则只增不改的约定保持一致 */
-const NAMESPACES = ['jav', 'anime', 'movie', 'manga', 'novel', 'person', 'misc'];
+/** 命名空间固定列表：与后端 key 规则只增不改的约定保持一致（jav_preview 为 JAV 预览图） */
+const NAMESPACES = ['jav', 'jav_preview', 'anime', 'movie', 'manga', 'novel', 'person', 'misc'];
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -237,6 +237,12 @@ export const R2Page: React.FC = () => {
     setter(value);
   };
 
+  const namespaceLabel = (value: string) => {
+    if (value === 'jav') return t('admin:r2.namespaces.jav');
+    if (value === 'jav_preview') return t('admin:r2.namespaces.javPreview');
+    return value;
+  };
+
   // 逐段兜底而不是整份替换：后端快照可能是旧格式（缺 unparsed 等新字段），
   // 直接读 stats.diff.unparsed.count 会抛 TypeError（线上已发生过一次）
   const diff = useMemo<R2DashboardStats['diff']>(
@@ -391,7 +397,7 @@ export const R2Page: React.FC = () => {
                   <div key={row.namespace} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-surface-700 dark:text-surface-300">
-                        {row.namespace}
+                        {namespaceLabel(row.namespace)}
                       </span>
                       <span className="text-surface-400">
                         {row.objects.toLocaleString()} · {formatBytes(row.bytes)}
@@ -565,7 +571,7 @@ export const R2Page: React.FC = () => {
                 >
                   <option value="">{t('admin:r2.objects.allNamespaces')}</option>
                   {NAMESPACES.map((item) => (
-                    <option key={item} value={item}>{item}</option>
+                    <option key={item} value={item}>{namespaceLabel(item)}</option>
                   ))}
                 </select>
               </label>
@@ -639,7 +645,7 @@ export const R2Page: React.FC = () => {
           >
             <option value="">{t('admin:r2.objects.allNamespaces')}</option>
             {NAMESPACES.map((item) => (
-              <option key={item} value={item}>{item}</option>
+              <option key={item} value={item}>{namespaceLabel(item)}</option>
             ))}
           </select>
           <select
@@ -729,7 +735,7 @@ export const R2Page: React.FC = () => {
                         {row.objectKey}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-surface-600 dark:text-surface-400">{row.namespace}</td>
+                    <td className="px-3 py-2 text-surface-600 dark:text-surface-400">{namespaceLabel(row.namespace)}</td>
                     <td className="px-3 py-2 text-right text-surface-600 dark:text-surface-400 whitespace-nowrap">
                       {formatBytes(row.byteSize)}
                     </td>
@@ -773,6 +779,7 @@ export const R2Page: React.FC = () => {
         <p className="font-medium text-surface-700 dark:text-surface-300">{t('admin:r2.note.title')}</p>
         <p>{t('admin:r2.note.body')}</p>
         <p>{t('admin:r2.note.scope')}</p>
+        <p>{t('admin:r2.note.preview')}</p>
         <p>{t('admin:r2.note.recover')}</p>
       </div>
 

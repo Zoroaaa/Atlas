@@ -1,13 +1,25 @@
 /**
  * 图片对象 key 的纯函数规则：只做 URL → R2 key 的确定性计算，不读写数据库、不发请求。
  *
- * 封面与 JavBus 预览图共用本规则，代理接口、后台回填与预览图预热必须共用本文件，
- * 否则同一张图会算出两个 key；key 格式为 covers/v1/orig/<namespace>/<sha256 前 2 位>/<sha256>，
+ * 封面与 JavBus 预览图共用 URL 归一化与白名单，但使用不同命名空间
+ * （预览图固定为 jav_preview），R2 管理才能按类别把封面与预览图分开统计。
+ * key 格式为 covers/v1/orig/<namespace>/<sha256 前 2 位>/<sha256>，
  * host → namespace 映射只增不改。
  */
 import { normalizeJavdbCover } from './javdb-cover';
 
-export type CoverNamespace = 'jav' | 'anime' | 'movie' | 'manga' | 'novel' | 'person' | 'misc';
+export type CoverNamespace =
+  | 'jav'
+  | 'jav_preview'
+  | 'anime'
+  | 'movie'
+  | 'manga'
+  | 'novel'
+  | 'person'
+  | 'misc';
+
+/** 预览图独立命名空间：与 JAV 封面 key 前缀保持一致，扫描器无需区分前缀即可登记 */
+export const PREVIEW_NAMESPACE: CoverNamespace = 'jav_preview';
 
 /**
  * 封面对象前缀。R2 扫描只覆盖 orig，墓碑（covers/v1/miss/）属于失败负缓存，
@@ -157,6 +169,10 @@ export async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+function buildCoverObjectKey(namespace: CoverNamespace, hash: string): string {
+  return `${COVER_ORIG_PREFIX}${namespace}/${hash.slice(0, 2)}/${hash}`;
+}
+
 /**
  * URL → R2 对象引用。
  * host 不在白名单或 URL 不可解析时返回 null（调用方决定是否记账为 failed）。
@@ -174,7 +190,24 @@ export async function coverObjectRef(raw: string | null | undefined): Promise<Co
     normalizedUrl,
     hash,
     namespace,
-    objectKey: `covers/v1/orig/${namespace}/${hash.slice(0, 2)}/${hash}`,
+    objectKey: buildCoverObjectKey(namespace, hash),
+  };
+}
+
+/**
+ * 预览图 URL → R2 对象引用。
+ * 复用封面白名单与 hash 计算，只把命名空间固定为 jav_preview，
+ * 让 R2 管理看板的分类统计与对象筛选把预览图与 JAV 封面分开。
+ */
+export async function previewObjectRef(
+  raw: string | null | undefined,
+): Promise<CoverObjectRef | null> {
+  const base = await coverObjectRef(raw);
+  if (!base) return null;
+  return {
+    ...base,
+    namespace: PREVIEW_NAMESPACE,
+    objectKey: buildCoverObjectKey(PREVIEW_NAMESPACE, base.hash),
   };
 }
 

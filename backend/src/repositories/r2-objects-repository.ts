@@ -325,6 +325,28 @@ export async function upsertR2Objects(
   await db.batch(statements);
 }
 
+/**
+ * 对象改写 key 后同步快照行（预览图从旧封面命名空间迁到 jav_preview 时调用）。
+ * 直接改旧行而不是等扫描登记：否则旧 key 行消失前，同一张图会被统计成两份。
+ */
+export async function moveR2ObjectSnapshot(
+  db: D1Database,
+  params: { fromKey: string; toKey: string; namespace: string },
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM r2_objects
+          WHERE object_key = ?
+            AND EXISTS (SELECT 1 FROM r2_objects WHERE object_key = ?)`,
+      )
+      .bind(params.toKey, params.fromKey),
+    db
+      .prepare('UPDATE r2_objects SET object_key = ?, namespace = ? WHERE object_key = ?')
+      .bind(params.toKey, params.namespace, params.fromKey),
+  ]);
+}
+
 /** 本轮没扫到的行缺失轮数 +1；连续两轮才算对象消失，防单次 list 抖动误判 */
 export async function bumpMissingObjects(
   db: D1Database,

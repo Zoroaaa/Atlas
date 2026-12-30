@@ -70,6 +70,25 @@ describe('搜索详情卡片：标签与演员复用共享实现', () => {
     const images = screen.getAllByRole('button', { name: /预览图 \d+ 查看大图/ });
     expect(images).toHaveLength(2);
     expect(images[0]).toHaveAttribute('src', expect.stringContaining('proxy-image'));
+    expect(images[0]).toHaveAttribute('src', expect.stringContaining('kind=preview'));
+  });
+
+  it('预览图放大后可切换到下一张', () => {
+    const withSamples: JavDetail = {
+      ...detail,
+      sampleImages: [
+        '/imgs/bigsample/22yb_b_1.jpg',
+        'https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/waaa00624/waaa00624jp-1.jpg',
+      ],
+    };
+    render(<JavDetailPanel detail={withSamples} status="success" onClose={vi.fn()} />);
+
+    const images = screen.getAllByRole('button', { name: /预览图 \d+ 查看大图/ });
+    fireEvent.click(images[0]);
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }));
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
   });
 
   it('已有预览图时可点击刷新并重新加载代理图', async () => {

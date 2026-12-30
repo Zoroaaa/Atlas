@@ -20,7 +20,7 @@
          └─ 自定义域：<your-domain>（前端与 API 同源）
 ```
 
-- R2 仅用于封面与 JAV 预览图（JavBus 樣品圖像）缓存；不使用 KV、Durable Objects、Queues、Vectorize；业务持久化数据都在 D1
+- R2 仅用于封面与 JAV 预览图（JavBus 樣品圖像）缓存；预览图使用独立的 `jav_preview` 命名空间（`covers/v1/orig/jav_preview/`），与封面分开统计；不使用 KV、Durable Objects、Queues、Vectorize；业务持久化数据都在 D1
 - 前端是纯静态产物，与 API **同一个 Worker、同一个版本、同一次回滚**
 - 前端 API 地址是同源相对路径 `/api`（`frontend/src/constants.ts` 的 `API_BASE_URL`），不依赖任何绝对域名
 - 通知、关注、邮件队列复用同一个 D1

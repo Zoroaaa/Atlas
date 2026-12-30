@@ -28,7 +28,7 @@ const DEFAULT_RECLAIM_LIMIT = 500;
 /** 深翻页上限：pageSize=50 时约 1 万行，再深就要求用筛选缩小范围 */
 const MAX_PAGE = 200;
 
-const VALID_NAMESPACES = ['jav', 'anime', 'movie', 'manga', 'novel', 'person', 'misc'];
+const VALID_NAMESPACES = ['jav', 'jav_preview', 'anime', 'movie', 'manga', 'novel', 'person', 'misc'];
 
 export const r2AdminRoutes = new Hono<{ Bindings: Env }>();
 

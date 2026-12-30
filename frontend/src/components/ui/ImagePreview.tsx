@@ -1,14 +1,19 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { clsx } from 'clsx';
 import { registerBackHandler } from '@/utils/backStack';
 import { useScrollLock } from '@/hooks/useScrollLock';
 
-interface ImageLightboxProps {
+export interface ImageLightboxItem {
   src: string;
   alt: string;
+}
+
+interface ImageLightboxProps {
+  images: ImageLightboxItem[];
+  initialIndex: number;
   onClose: () => void;
 }
 
@@ -26,11 +31,19 @@ interface GestureState {
 
 const MAX_SCALE = 4;
 const SWIPE_CLOSE_DISTANCE = 120;
+const SWIPE_IMAGE_DISTANCE = 60;
 
-/** 全屏放大查看图片：双指缩放、双击放大、下滑关闭、Esc 关闭 */
-export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose }) => {
+/** 全屏放大查看图片：多图可左右切换，支持双指缩放、双击放大、下滑关闭、Esc 关闭 */
+export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialIndex, onClose }) => {
   const { t } = useTranslation(['common']);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [index, setIndex] = useState(() =>
+    Math.min(Math.max(0, initialIndex), Math.max(0, images.length - 1))
+  );
+  const current = images[index] ?? images[0] ?? { src: '', alt: '' };
+  const total = images.length;
+  const canPrev = index > 0;
+  const canNext = index < total - 1;
   const gesture = useRef<GestureState>({
     mode: 'none',
     startX: 0,
@@ -47,10 +60,11 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
   const [isGesturing, setIsGesturing] = useState(false);
 
+  // 切图后回到 1x 并清除位移，避免把上一张的缩放/拖拽状态带到下一张
   useEffect(() => {
     setScale(1);
     setTranslate({ x: 0, y: 0 });
-  }, [src]);
+  }, [index]);
 
   // 灯箱挂载即打开，滚动锁随组件卸载释放
   useScrollLock(true);
@@ -58,7 +72,17 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setIndex((value) => Math.max(0, value - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setIndex((value) => Math.min(images.length - 1, value + 1));
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     const unregister = registerBackHandler(onClose);
@@ -66,7 +90,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
       document.removeEventListener('keydown', onKeyDown);
       unregister();
     };
-  }, [onClose]);
+  }, [images.length, onClose]);
 
   const distanceBetween = (touches: React.TouchList) => {
     const [a, b] = [touches[0], touches[1]];
@@ -129,7 +153,12 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
       return;
     }
 
-    // 单指下滑：跟手位移，超过阈值关闭
+    // 单指未放大：左右拖动切换图片（到边界时阻尼回弹），下滑关闭
+    if (Math.abs(dx) > Math.abs(dy)) {
+      const canMove = dx < 0 ? canNext : canPrev;
+      setTranslate({ x: canMove ? dx : dx * 0.2, y: 0 });
+      return;
+    }
     if (dy > 0) {
       setTranslate({ x: 0, y: dy });
     }
@@ -168,7 +197,15 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
       return;
     }
 
-    if (translate.y > 0) {
+    if (Math.abs(translate.x) > SWIPE_IMAGE_DISTANCE) {
+      if (translate.x < 0 && canNext) {
+        setIndex((value) => Math.min(images.length - 1, value + 1));
+      } else if (translate.x > 0 && canPrev) {
+        setIndex((value) => Math.max(0, value - 1));
+      }
+    }
+
+    if (translate.x !== 0 || translate.y > 0) {
       setTranslate({ x: 0, y: 0 });
     }
   };
@@ -186,7 +223,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 p-4 touch-none"
       role="dialog"
       aria-modal="true"
-      aria-label={alt}
+      aria-label={current.alt}
       style={{ opacity: scale === 1 && translate.y > 0 ? Math.max(0.35, 1 - translate.y / 500) : 1 }}
       onClick={(event) => {
         event.stopPropagation();
@@ -210,9 +247,45 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
       >
         <X className="h-6 w-6" />
       </button>
+      {total > 1 ? (
+        <>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setIndex((value) => Math.max(0, value - 1));
+            }}
+            disabled={!canPrev}
+            aria-label={t('common:buttons.prevImage')}
+            title={t('common:buttons.prevImage')}
+            className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-30 sm:left-4"
+          >
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setIndex((value) => Math.min(total - 1, value + 1));
+            }}
+            disabled={!canNext}
+            aria-label={t('common:buttons.nextImage')}
+            title={t('common:buttons.nextImage')}
+            className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-30 sm:right-4"
+          >
+            <ChevronRight className="h-6 w-6" />
+          </button>
+          <span
+            onClick={(event) => event.stopPropagation()}
+            className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white/90"
+          >
+            {index + 1} / {total}
+          </span>
+        </>
+      ) : null}
       <img
-        src={src}
-        alt={alt}
+        src={current.src}
+        alt={current.alt}
         draggable={false}
         className="max-h-[88vh] max-w-full select-none rounded-lg object-contain shadow-2xl"
         style={{
@@ -226,6 +299,11 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ src, alt, onClose 
   );
 };
 
+export interface ImageGalleryItem {
+  src: string;
+  alt?: string;
+}
+
 interface ProxyImageProps {
   src: string;
   alt: string;
@@ -235,6 +313,10 @@ interface ProxyImageProps {
   loading?: 'lazy' | 'eager';
   /** 是否允许点击放大（默认开启）；图片加载失败时自动禁用 */
   zoomable?: boolean;
+  /** 同组图片：传入后大图支持左右切换，不传时只展示当前图 */
+  gallery?: ImageGalleryItem[];
+  /** 当前图在 gallery 中的下标；缺省时按 src 自动匹配 */
+  galleryIndex?: number;
 }
 
 /**
@@ -253,12 +335,31 @@ export const ProxyImage: React.FC<ProxyImageProps> = ({
   onError,
   loading,
   zoomable = true,
+  gallery,
+  galleryIndex,
 }) => {
   const { t } = useTranslation(['common']);
   const [isZoomed, setIsZoomed] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
+
+  const lightboxImages = useMemo<ImageLightboxItem[]>(() => {
+    if (!gallery || gallery.length === 0) return [{ src, alt }];
+    return gallery.map((item, index) => ({
+      src: item.src,
+      alt: item.alt ?? `${alt} ${index + 1}`,
+    }));
+  }, [gallery, src, alt]);
+
+  const lightboxInitialIndex = useMemo(() => {
+    if (!gallery || gallery.length === 0) return 0;
+    if (typeof galleryIndex === 'number' && galleryIndex >= 0 && galleryIndex < gallery.length) {
+      return galleryIndex;
+    }
+    const found = lightboxImages.findIndex((item) => item.src === src);
+    return found >= 0 ? found : 0;
+  }, [gallery, galleryIndex, lightboxImages, src]);
 
   useLayoutEffect(() => {
     setFailed(false);
@@ -330,7 +431,11 @@ export const ProxyImage: React.FC<ProxyImageProps> = ({
         )}
       />
       {isZoomed && canZoom ? (
-        <ImageLightbox src={src} alt={alt} onClose={() => setIsZoomed(false)} />
+        <ImageLightbox
+          images={lightboxImages}
+          initialIndex={lightboxInitialIndex}
+          onClose={() => setIsZoomed(false)}
+        />
       ) : null}
     </>
   );

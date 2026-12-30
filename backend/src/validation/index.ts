@@ -91,13 +91,13 @@ const backendOnlySchemas = {
     previewReclaim: z.object({
       scope: z.enum(['unparsed', 'expired']).default('expired'),
       days: z.number().int().min(1).max(3650).default(90),
-      namespace: z.enum(['jav', 'anime', 'movie', 'manga', 'novel', 'person', 'misc']).optional(),
+      namespace: z.enum(['jav', 'jav_preview', 'anime', 'movie', 'manga', 'novel', 'person', 'misc']).optional(),
     }),
     // 执行回收：limit 单独给上限，避免单次请求删太多
     reclaim: z.object({
       scope: z.enum(['unparsed', 'expired']).default('expired'),
       days: z.number().int().min(1).max(3650).default(90),
-      namespace: z.enum(['jav', 'anime', 'movie', 'manga', 'novel', 'person', 'misc']).optional(),
+      namespace: z.enum(['jav', 'jav_preview', 'anime', 'movie', 'manga', 'novel', 'person', 'misc']).optional(),
       limit: z.number().int().min(1).max(1000).optional(),
     }),
   },

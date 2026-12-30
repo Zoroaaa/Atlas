@@ -5,7 +5,8 @@
  */
 import type { Env } from '@/types';
 import { mapWithConcurrency } from '@/utils';
-import { coverObjectRef } from './media-key';
+import { moveR2ObjectSnapshot } from '@/repositories/r2-objects-repository';
+import { coverObjectRef, previewObjectRef, type CoverObjectRef } from './media-key';
 
 /** 单张封面最大 8MB；超过不写入 R2，避免异常大文件占满存储 */
 export const MAX_COVER_BYTES = 8 * 1024 * 1024;
@@ -169,14 +170,50 @@ const MAX_PREVIEW_WARM_IMAGES = 20;
 /** 预热并发：给 Worker 出站连接留余量，避免一次详情把源站打出限流 */
 const PREVIEW_WARM_CONCURRENCY = 3;
 
+/**
+ * 把旧版预览图缓存从封面命名空间搬到 jav_preview。
+ * 早期预览图与封面共用 jav 命名空间，直接改 key 并同步 r2_objects 快照，
+ * 避免同一张图被统计成封面、也避免预热时重复下载。
+ */
+export async function migrateLegacyPreviewObject(
+  env: Env,
+  url: string,
+  previewRef: CoverObjectRef,
+): Promise<boolean> {
+  const bucket = env.MEDIA;
+  if (!bucket) return false;
+  const legacyRef = await coverObjectRef(url);
+  if (!legacyRef || legacyRef.objectKey === previewRef.objectKey) return false;
+
+  const legacy = await bucket.get(legacyRef.objectKey);
+  if (!legacy) return false;
+  const data = await legacy.arrayBuffer();
+  if (!data || data.byteLength === 0) return false;
+
+  await bucket.put(previewRef.objectKey, data, {
+    httpMetadata: legacy.httpMetadata,
+    customMetadata: legacy.customMetadata,
+  });
+  await bucket.delete(legacyRef.objectKey).catch(() => undefined);
+  if (env.DB) {
+    await moveR2ObjectSnapshot(env.DB, {
+      fromKey: legacyRef.objectKey,
+      toKey: previewRef.objectKey,
+      namespace: previewRef.namespace,
+    }).catch((err) => console.error('[preview-media] rekey snapshot failed:', err));
+  }
+  return true;
+}
+
 async function warmPreviewImage(env: Env, url: string): Promise<void> {
   const bucket = env.MEDIA;
   if (!bucket) return;
-  const ref = await coverObjectRef(url);
+  const ref = await previewObjectRef(url);
   if (!ref) return;
   // 已存在的对象直接跳过：代理命中后会 302 到公开域名，重复下载只会浪费源站请求
   const existing = await bucket.head(ref.objectKey);
   if (existing) return;
+  if (await migrateLegacyPreviewObject(env, url, ref)) return;
 
   const target = new URL(ref.normalizedUrl);
   const resp = await fetch(ref.normalizedUrl, {
@@ -205,19 +242,32 @@ export async function invalidatePreviewImages(env: Env, urls: string[]): Promise
   const bucket = env.MEDIA;
   if (!bucket || !Array.isArray(urls) || urls.length === 0) return;
   const unique = Array.from(new Set(urls.filter((url) => typeof url === 'string' && url.trim() !== '')));
+  // 预览图与旧版封面命名空间里的对象都要删：升级前缓存的对象仍可能留在 jav 下
   const refs = await Promise.all(
-    unique.map((url) => coverObjectRef(url).catch(() => null))
+    unique.map(async (url) => {
+      const [previewRef, legacyRef] = await Promise.all([
+        previewObjectRef(url).catch(() => null),
+        coverObjectRef(url).catch(() => null),
+      ]);
+      return { previewRef, legacyRef };
+    })
   );
-  await Promise.all(
-    refs.flatMap((ref) =>
-      ref
-        ? [
-            bucket.delete(ref.objectKey).catch(() => undefined),
-            bucket.delete(coverTombstoneKey(ref.hash)).catch(() => undefined),
-          ]
-        : []
-    )
-  );
+  const keys = new Set<string>();
+  const hashes = new Set<string>();
+  for (const { previewRef, legacyRef } of refs) {
+    if (previewRef) {
+      keys.add(previewRef.objectKey);
+      hashes.add(previewRef.hash);
+    }
+    if (legacyRef) {
+      keys.add(legacyRef.objectKey);
+      hashes.add(legacyRef.hash);
+    }
+  }
+  await Promise.all([
+    ...Array.from(keys).map((key) => bucket.delete(key).catch(() => undefined)),
+    ...Array.from(hashes).map((hash) => bucket.delete(coverTombstoneKey(hash)).catch(() => undefined)),
+  ]);
 }
 
 /**

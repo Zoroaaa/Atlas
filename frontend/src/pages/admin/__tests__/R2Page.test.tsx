@@ -35,6 +35,7 @@ const stats = {
   },
   byNamespace: [
     { namespace: 'jav', objects: 160000, bytes: 150_000_000, registered: 140000, unregistered: 20000 },
+    { namespace: 'jav_preview', objects: 1234, bytes: 12_000_000, registered: 0, unregistered: 1234 },
     { namespace: 'anime', objects: 38234, bytes: 32_000_000, registered: 22300, unregistered: 15934 },
   ],
   ageBuckets: [],
@@ -176,5 +177,13 @@ describe('R2 管理看板', () => {
     render(<R2Page />);
 
     expect(await screen.findByText(/还没有统计快照/)).toBeInTheDocument();
+  });
+
+  it('JAV 封面与预览图按独立类别展示并可选筛选', async () => {
+    render(<R2Page />);
+
+    expect((await screen.findAllByText('JAV 封面')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('JAV 预览图').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('option', { name: 'JAV 预览图' }).length).toBeGreaterThan(0);
   });
 });

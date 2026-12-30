@@ -134,6 +134,15 @@ export const JavPreviewGallery: React.FC<{
 
   if (urls.length === 0) return null;
 
+  const proxyUrls = urls.map((url) => {
+    const proxyUrl = getProxyImageUrl(url, 'preview');
+    return cacheVersion > 0 ? `${proxyUrl}&v=${cacheVersion}` : proxyUrl;
+  });
+  const gallery = proxyUrls.map((proxyUrl, index) => ({
+    src: proxyUrl,
+    alt: t('jav:detail.sampleImageAlt', { index: index + 1 }),
+  }));
+
   return (
     <div className={className}>
       <div className="mb-1.5 flex items-center gap-1.5">
@@ -154,18 +163,17 @@ export const JavPreviewGallery: React.FC<{
         ) : null}
       </div>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5">
-        {urls.map((url, index) => {
-          const proxyUrl = getProxyImageUrl(url);
-          return (
-            <ProxyImage
-              key={`${cacheVersion}:${url}`}
-              src={cacheVersion > 0 ? `${proxyUrl}&v=${cacheVersion}` : proxyUrl}
-              alt={t('jav:detail.sampleImageAlt', { index: index + 1 })}
-              loading="lazy"
-              className="aspect-[4/3] w-full rounded-lg border border-surface-200/70 bg-surface-100 object-cover dark:border-surface-700/60 dark:bg-surface-800"
-            />
-          );
-        })}
+        {proxyUrls.map((proxyUrl, index) => (
+          <ProxyImage
+            key={`${cacheVersion}:${urls[index]}`}
+            src={proxyUrl}
+            alt={t('jav:detail.sampleImageAlt', { index: index + 1 })}
+            loading="lazy"
+            gallery={gallery}
+            galleryIndex={index}
+            className="aspect-[4/3] w-full rounded-lg border border-surface-200/70 bg-surface-100 object-cover dark:border-surface-700/60 dark:bg-surface-800"
+          />
+        ))}
       </div>
     </div>
   );

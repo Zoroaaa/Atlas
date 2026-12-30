@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { javRoutes } from '@/routes/jav';
-import { coverObjectRef } from '@/services/media-key';
+import { coverObjectRef, previewObjectRef } from '@/services/media-key';
 
 function createMediaMock(overrides: Record<string, unknown> = {}) {
   return {
-    head: vi.fn(async () => null),
-    get: vi.fn(async () => null),
-    put: vi.fn(async () => undefined),
-    delete: vi.fn(async () => undefined),
+    head: vi.fn(async (_key: string) => null as unknown),
+    get: vi.fn(async (_key: string) => null as unknown),
+    put: vi.fn(async (_key: string, _data: unknown, _options?: unknown) => undefined),
+    delete: vi.fn(async (_key: string) => undefined),
     list: vi.fn(async () => ({ objects: [] })),
     ...overrides,
   };
@@ -98,5 +98,43 @@ describe('proxy-image 归一化与白名单', () => {
     const ref = await coverObjectRef(target);
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe(`https://img.example.com/${ref!.objectKey}?v=2`);
+  });
+
+  it('预览图 kind=preview 读取 jav_preview 命名空间对象', async () => {
+    const target = 'https://www.javbus.com/imgs/bigsample/22yb_b_1.jpg';
+    const ref = await previewObjectRef(target);
+    expect(ref).not.toBeNull();
+
+    const media = createMediaMock({
+      head: vi.fn(async (key: string) => (key === ref!.objectKey ? { size: 1024 } : null)),
+    });
+    const env = {
+      MEDIA: media,
+      APP_ENV: 'production',
+      MEDIA_PUBLIC_BASE: 'https://img.example.com',
+    } as never;
+
+    const res = await javRoutes.request(`${proxyUrl(target)}&kind=preview`, undefined, env);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`https://img.example.com/${ref!.objectKey}`);
+    expect(ref!.objectKey).toContain('/jav_preview/');
+  });
+
+  it('预览图回源后写入 jav_preview 对象 key', async () => {
+    const target = 'https://www.javbus.com/imgs/bigsample/22yb_b_2.jpg';
+    const ref = await previewObjectRef(target);
+    const media = createMediaMock();
+    const fetchMock = vi.fn(async () => new Response(
+      new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+      { status: 200, headers: { 'content-type': 'image/jpeg' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await javRoutes.request(`${proxyUrl(target)}&kind=preview`, undefined, envWith(media));
+
+    expect(res.status).toBe(200);
+    expect(media.put).toHaveBeenCalled();
+    expect(media.put.mock.calls[0][0]).toBe(ref!.objectKey);
   });
 });

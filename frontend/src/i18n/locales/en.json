@@ -38,6 +38,8 @@
       "update": "Update",
       "close": "Close",
       "viewImage": "View image",
+      "prevImage": "Previous image",
+      "nextImage": "Next image",
       "back": "Back",
       "retry": "Retry",
       "submit": "Submit",
@@ -2122,6 +2124,10 @@
         "unregistered": "Unregistered",
         "unparsed": "{{total}} keys with unexpected naming"
       },
+      "namespaces": {
+        "jav": "JAV covers",
+        "javPreview": "JAV preview images"
+      },
       "objects": {
         "title": "Objects",
         "total": "{{total}} total",
@@ -2187,6 +2193,7 @@
         "title": "How the numbers are counted",
         "body": "Object keys are covers/v1/orig/<category>/<hash prefix>/<sha256>; the trailing segment is the ledger url_hash.",
         "scope": "Scanning only covers the covers/v1/orig/ prefix; failure tombstones (covers/v1/miss/) are excluded.",
+        "preview": "JAV preview images use the dedicated jav_preview category and are counted and filtered separately from JAV covers.",
         "recover": "Reclaimed objects are refetched on next access, so this is recoverable at the cost of one upstream request."
       }
     },
@@ -4948,7 +4955,7 @@
         "features": [
           "Basics: release date, duration, director, studio, publisher, series, and tags.",
           "Actresses and follows: click an actress to see her works, or follow her directly.",
-          "Preview images: JavBus sample images are fetched with the detail and shown in a preview section; click any image to enlarge it. The section is hidden when no samples exist. When preview images already exist, use the refresh button at the top-right of the section to force a re-fetch from JavBus.",
+          "Preview images: JavBus sample images are fetched with the detail and shown in a preview section; click any image to enlarge it, then switch to the previous/next image with the arrow buttons, keyboard arrow keys, or a horizontal swipe on mobile. The section is hidden when no samples exist. When preview images already exist, use the refresh button at the top-right of the section to force a re-fetch from JavBus.",
           "Magnets: expand the list to copy a link or open WebTor; when none exist, a hint and an external-source entry appear.",
           "Online playback: click “Play online” and choose among JavGuru, MissAV, SupJav, NJAVTV, 123AV, and Jable.",
           "Related recommendations: works recommended by the current title's tags, actresses, and studio.",
@@ -4975,7 +4982,7 @@
           "Renders separately for JAV, anime, movies, manga, and novels, with cover, title, sources, and download resources.",
           "The header has a favorite button that stays visible while long content scrolls.",
           "JAV works include the online playback entry and the related recommendations panel.",
-          "JAV records with preview images show a preview section; click any image to enlarge it. Use the refresh button at the top-right to force a re-fetch from JavBus and clear cached images. Older records without preview images are backfilled from JavBus on first view and saved locally, then read locally afterwards.",
+          "JAV records with preview images show a preview section; click any image to enlarge it, then switch to the previous/next image with the arrow buttons, keyboard arrow keys, or a horizontal swipe on mobile. Use the refresh button at the top-right to force a re-fetch from JavBus and clear cached images. Older records without preview images are backfilled from JavBus on first view and saved locally, then read locally afterwards.",
           "With magnets you can copy links or expand the list; without them a clear hint offers “Search” and “Pull external source”.",
           "When no local record exists it reports “No local archive” and offers a jump to search."
         ],
